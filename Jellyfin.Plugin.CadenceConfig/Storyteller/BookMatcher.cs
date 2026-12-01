@@ -26,8 +26,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Storyteller
         /// <returns>The match, or null.</returns>
         public static StorytellerBook? Match(IEnumerable<string?> titles, string? author, IEnumerable<StorytellerBook> books)
         {
-            var library = books as IReadOnlyCollection<StorytellerBook> ?? books.ToList();
             var wanted = titles.Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.Ordinal).ToList();
+
+            // An abridged recording only ever matches an abridged Storyteller book, and vice versa: both
+            // Hogfathers normalize to "hogfather", and the 3-hour Tony Robinson reading must never be laid
+            // over the 10-hour unabridged alignment (found live 2026-12-01).
+            var abridged = wanted.Any(IsAbridged);
+            var library = books.Where(b => BookTitles.Of(b).Any(IsAbridged) == abridged).ToList();
 
             // Exact titles across EVERY candidate before any subtitle-tolerant match: the album tag
             // "Dungeon Crawler Carl, Book 2 - Carl's Doomsday Scenario" starts with book 1's title, so a
@@ -43,6 +48,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Storyteller
         public static StorytellerBook? Match(string? title, string? author, IEnumerable<StorytellerBook> books)
         {
             return Match(new[] { title }, author, books);
+        }
+
+        /// <summary>
+        /// Whether a raw title marks an abridged recording: the word "abridged" on its own ("(abridged)",
+        /// "[Abridged]", "Hogfather - Abridged", "Abridged Edition"), never the "abridged" inside "Unabridged".
+        /// </summary>
+        /// <param name="title">A raw title, before any normalization.</param>
+        /// <returns>True for an abridged title.</returns>
+        public static bool IsAbridged(string? title)
+        {
+            return !string.IsNullOrWhiteSpace(title) && AbridgedWord().IsMatch(title);
         }
 
         /// <summary>Lowercase, bracketed/noise suffixes removed, punctuation → space, spaces collapsed.</summary>
@@ -141,6 +157,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Storyteller
             var longer = ReferenceEquals(shorter, a) ? b : a;
             return shorter.Length >= 4 && longer.StartsWith(shorter + " ", StringComparison.Ordinal);
         }
+
+        [GeneratedRegex(@"(?<!\p{L})abridged(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex AbridgedWord();
 
         [GeneratedRegex(@"\s*[\(\[][^\)\]]*[\)\]]")]
         private static partial Regex Brackets();
