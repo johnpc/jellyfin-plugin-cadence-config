@@ -136,6 +136,44 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             BookMatcher.Normalize(input).Should().Be(expected);
         }
 
+        [Theory]
+        [InlineData("Hogfather (abridged)", true)]
+        [InlineData("Hogfather [Abridged]", true)]
+        [InlineData("Hogfather - Abridged", true)]
+        [InlineData("Abridged Edition", true)]
+        [InlineData("Hogfather (Unabridged)", false)]
+        [InlineData("Unabridged", false)]
+        [InlineData("Hogfather: Discworld, Book 20", false)]
+        [InlineData(null, false)]
+        public void IsAbridged_FindsTheWordButNeverInsideUnabridged(string? title, bool expected)
+        {
+            BookMatcher.IsAbridged(title).Should().Be(expected);
+        }
+
+        // Both Hogfathers as they stand in Jellyfin + Storyteller on 2026-12-01: the album tag of the
+        // abridged recording is a bare "Hogfather", an exact hit on the unabridged book's title.
+        private static readonly List<StorytellerBook> Hogfathers = new()
+        {
+            InFolder("full", "Hogfather", "Terry Pratchett - Hogfather", "Terry Pratchett"),
+            InFolder("short", "Hogfather (Abridged)", "Terry Pratchett - Hogfather (Abridged)", "Terry Pratchett"),
+        };
+
+        [Fact]
+        public void Match_KeepsAbridgedAndUnabridgedApart()
+        {
+            BookMatcher.Match(new[] { "Hogfather", "Hogfather (abridged)" }, "Terry Pratchett", Hogfathers)!.Uuid.Should().Be("short");
+            BookMatcher.Match(new[] { "Hogfather: Discworld, Book 20", "Hogfather: Discworld, Book 20" }, "Terry Pratchett", Hogfathers)!.Uuid.Should().Be("full");
+        }
+
+        [Fact]
+        public void Match_AbridgedNeverTakesTheUnabridgedBook_EvenWhenItIsTheOnlyOne()
+        {
+            var onlyFull = new List<StorytellerBook> { Hogfathers[0] };
+            BookMatcher.Match(new[] { "Hogfather", "Hogfather (abridged)" }, "Terry Pratchett", onlyFull).Should().BeNull();
+            var onlyShort = new List<StorytellerBook> { Hogfathers[1] };
+            BookMatcher.Match("Hogfather: Discworld, Book 20", "Terry Pratchett", onlyShort).Should().BeNull();
+        }
+
         [Fact]
         public void AuthorTokens_DropsInitialsAndPunctuation()
         {
