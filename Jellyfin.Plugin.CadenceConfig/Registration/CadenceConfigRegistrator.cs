@@ -42,6 +42,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
             // + files them from the metadata we pass, so no tagging is needed on our side).
             serviceCollection.AddSingleton<MusicGrabberClient>();
             serviceCollection.AddSingleton<GrabFulfillmentService>();
+            serviceCollection.AddSingleton<UntaggedRepair>();
 
             // Storyteller (Whispersync + read-along): the API client, the per-user book catalog, the
             // timeline builder with its on-disk cache, Jellyfin plumbing, and the two bridge halves —
