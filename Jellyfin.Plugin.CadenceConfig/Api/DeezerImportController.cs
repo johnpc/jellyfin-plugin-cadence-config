@@ -43,7 +43,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
         /// Imports (and subscribes) a public Deezer playlist for the given user.
         /// </summary>
         /// <param name="userId">The calling user's Jellyfin id (playlist owner + library scope). Must be
-        /// the caller's own id (or omitted); another user's id is refused with 403.</param>
+        /// the caller's own id (or omitted); another user's id is refused with 403 — except for a
+        /// server API key, which may name the user it acts for.</param>
         /// <param name="url">A Deezer playlist share URL or bare id.</param>
         /// <param name="isPublic">When true, mark the playlist public so it appears in the shared/community view.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
@@ -110,12 +111,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
 
         /// <summary>
         /// The user this request may act for: the verified caller, and a <c>userId</c> parameter
-        /// only when it names them (<see cref="CallerScope"/>). Null means refuse.
+        /// only when it names them — or any named user for a server API key (<see cref="CallerScope"/>).
+        /// Null means refuse.
         /// </summary>
         private async Task<Guid?> ActingUserAsync(Guid requested)
         {
             var info = await _authContext.GetAuthorizationInfo(Request).ConfigureAwait(false);
-            return CallerScope.Resolve(info.UserId, requested);
+            return CallerScope.Resolve(info.UserId, requested, info.IsApiKey);
         }
     }
 }

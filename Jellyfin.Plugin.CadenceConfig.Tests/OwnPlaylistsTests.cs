@@ -52,5 +52,16 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             CallerScope.Resolve(Guid.Empty, Me).Should().BeNull();
             CallerScope.Resolve(Guid.Empty, Guid.Empty).Should().BeNull();
         }
+
+        [Fact]
+        public void CallerScope_LetsAServerApiKeyActForTheUserItNames_ButNeverImplicitly()
+        {
+            // An API key is an admin-level, userless credential: it may act for a NAMED user (operator
+            // repairs/imports on someone's behalf) but has no user of its own to fall back to.
+            CallerScope.Resolve(Guid.Empty, Me, isApiKey: true).Should().Be(Me);
+            CallerScope.Resolve(Guid.Empty, Guid.Empty, isApiKey: true).Should().BeNull();
+            // A signed-in user gains nothing from the flag: still only themselves.
+            CallerScope.Resolve(Me, Them, isApiKey: false).Should().BeNull();
+        }
     }
 }
