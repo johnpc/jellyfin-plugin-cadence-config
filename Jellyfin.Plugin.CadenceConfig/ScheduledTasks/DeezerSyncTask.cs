@@ -27,6 +27,7 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
         private readonly DeezerImportService _importService;
         private readonly IUserManager _userManager;
         private readonly ILibraryManager _libraryManager;
+        private readonly UntaggedRepair _repair;
         private readonly ILogger<DeezerSyncTask> _logger;
 
         /// <summary>
@@ -35,16 +36,19 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
         /// <param name="importService">The shared Deezer import/sync engine.</param>
         /// <param name="userManager">Resolves whether a subscription's owner still exists.</param>
         /// <param name="libraryManager">Resolves whether a mirrored playlist still exists.</param>
+        /// <param name="repair">Re-reads half-indexed recent tracks before matching.</param>
         /// <param name="logger">The logger.</param>
         public DeezerSyncTask(
             DeezerImportService importService,
             IUserManager userManager,
             ILibraryManager libraryManager,
+            UntaggedRepair repair,
             ILogger<DeezerSyncTask> logger)
         {
             _importService = importService;
             _userManager = userManager;
             _libraryManager = libraryManager;
+            _repair = repair;
             _logger = logger;
         }
 
@@ -85,6 +89,10 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
         {
             ArgumentNullException.ThrowIfNull(progress);
             progress.Report(0);
+
+            // Tracks Jellyfin probed before their tags landed can never match; queue a re-read so the
+            // NEXT run folds them in (the refresh is asynchronous).
+            _repair.RefreshUntagged();
 
             var subscriptions = Plugin.GetConfiguration().DeezerSubscriptions;
             if (subscriptions.Length == 0)
