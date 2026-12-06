@@ -27,5 +27,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
         /// round-trips through Jellyfin's XML config serialization cleanly (CA1819 suppressed).
         /// </summary>
         public string[] MissingArtists { get; set; } = Array.Empty<string>();
+
+        /// <summary>
+        /// Gets or sets the Deezer track ids this subscription has already seen. A sync asks the grabber
+        /// only for missing tracks NEW since the last run — a rotating editorial list keeps getting
+        /// fetched without re-requesting every unfetchable track every 12 hours.
+        /// </summary>
+        public long[] KnownTrackIds { get; set; } = Array.Empty<long>();
     }
 }
