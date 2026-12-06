@@ -5,6 +5,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Deezer
     /// <summary>A single Deezer track — just the fields needed to match against Jellyfin.</summary>
     public sealed class DeezerTrack
     {
+        /// <summary>Gets or sets Deezer's track id — how a sync tells a track new to the playlist from one it has seen.</summary>
+        [JsonPropertyName("id")]
+        public long Id { get; set; }
+
         /// <summary>Gets or sets the track title.</summary>
         [JsonPropertyName("title")]
         public string? Title { get; set; }

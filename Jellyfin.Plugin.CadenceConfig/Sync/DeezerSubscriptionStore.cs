@@ -27,7 +27,16 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
         /// <param name="deezerId">The Deezer playlist id (no-op when empty).</param>
         /// <param name="playlistId">The mirrored Jellyfin playlist id.</param>
         /// <param name="missingArtists">The still-missing artist names to persist.</param>
-        public static void Save(Guid userId, string deezerId, string playlistId, IReadOnlyList<string> missingArtists)
+        public static void Save(Guid userId, string deezerId, string playlistId, IReadOnlyList<string> missingArtists) =>
+            Save(userId, deezerId, playlistId, missingArtists, Find(userId, deezerId)?.KnownTrackIds ?? Array.Empty<long>());
+
+        /// <summary>Saves a subscription, including the Deezer track ids seen so far.</summary>
+        /// <param name="userId">The subscribing user.</param>
+        /// <param name="deezerId">The Deezer playlist id.</param>
+        /// <param name="playlistId">The mirrored Jellyfin playlist id.</param>
+        /// <param name="missingArtists">Artists the library lacks.</param>
+        /// <param name="knownTrackIds">Every Deezer track id seen on the playlist.</param>
+        public static void Save(Guid userId, string deezerId, string playlistId, IReadOnlyList<string> missingArtists, IReadOnlyList<long> knownTrackIds)
         {
             var plugin = Plugin.Instance;
             if (string.IsNullOrEmpty(deezerId) || plugin == null)
@@ -43,6 +52,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
                     DeezerPlaylistId = deezerId,
                     JellyfinPlaylistId = playlistId,
                     MissingArtists = missingArtists.ToArray(),
+                    KnownTrackIds = knownTrackIds.ToArray(),
                 })
                 .ToArray();
             plugin.SaveConfiguration();
