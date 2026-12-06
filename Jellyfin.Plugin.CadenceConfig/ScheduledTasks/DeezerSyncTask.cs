@@ -4,6 +4,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.CadenceConfig.Sync;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Playlists;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Logging;
 
@@ -14,22 +16,35 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
     /// re-matches each saved subscription against the user's current library and additively adds any
     /// newly-owned tracks — so once Lidarr fills in a previously-missing artist, the next run drops
     /// that track into the playlist. Additive only: it never removes tracks. A thin orchestrator that
-    /// delegates the real work to <see cref="DeezerImportService"/>.
+    /// delegates the real work to <see cref="DeezerImportService"/>. Each subscription is triaged
+    /// first (<see cref="SubscriptionTriage"/>) and synced on its own: a subscription whose owner was
+    /// deleted is pruned, one whose playlist is gone is skipped, and any failure is logged and the
+    /// run moves on — one bad subscription never stalls everyone else's playlists again.
     /// </summary>
     [ExcludeFromCodeCoverage]
     public sealed class DeezerSyncTask : IScheduledTask
     {
         private readonly DeezerImportService _importService;
+        private readonly IUserManager _userManager;
+        private readonly ILibraryManager _libraryManager;
         private readonly ILogger<DeezerSyncTask> _logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DeezerSyncTask"/> class.
         /// </summary>
         /// <param name="importService">The shared Deezer import/sync engine.</param>
+        /// <param name="userManager">Resolves whether a subscription's owner still exists.</param>
+        /// <param name="libraryManager">Resolves whether a mirrored playlist still exists.</param>
         /// <param name="logger">The logger.</param>
-        public DeezerSyncTask(DeezerImportService importService, ILogger<DeezerSyncTask> logger)
+        public DeezerSyncTask(
+            DeezerImportService importService,
+            IUserManager userManager,
+            ILibraryManager libraryManager,
+            ILogger<DeezerSyncTask> logger)
         {
             _importService = importService;
+            _userManager = userManager;
+            _libraryManager = libraryManager;
             _logger = logger;
         }
 
@@ -80,17 +95,50 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
             }
 
             var totalAdded = 0;
+            var failed = 0;
             for (var i = 0; i < subscriptions.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                totalAdded += await _importService.SyncSubscriptionAsync(subscriptions[i], cancellationToken).ConfigureAwait(false);
+                var (added, ok) = await SyncOneAsync(subscriptions[i], cancellationToken).ConfigureAwait(false);
+                totalAdded += added;
+                failed += ok ? 0 : 1;
                 progress.Report((i + 1) * 100.0 / subscriptions.Length);
             }
 
             _logger.LogInformation(
-                "Deezer sync complete: {Count} subscription(s), {Added} track(s) added.",
+                "Deezer sync complete: {Count} subscription(s), {Added} track(s) added, {Failed} failed.",
                 subscriptions.Length,
-                totalAdded);
+                totalAdded,
+                failed);
+        }
+
+        /// <summary>Triage, then sync one subscription; never throws past a single subscription.</summary>
+        private async Task<(int Added, bool Ok)> SyncOneAsync(DeezerSubscription sub, CancellationToken cancellationToken)
+        {
+            var ownerExists = _userManager.GetUserById(sub.UserId) != null;
+            var playlistExists = Guid.TryParse(sub.JellyfinPlaylistId, out var pid) && _libraryManager.GetItemById(pid) is Playlist;
+            switch (SubscriptionTriage.Classify(ownerExists, playlistExists))
+            {
+                case SubscriptionFate.OwnerGone:
+                    _logger.LogWarning("Deezer sync: owner {User} of subscription {Id} no longer exists; pruning it.", sub.UserId, sub.DeezerPlaylistId);
+                    DeezerSubscriptionStore.Remove(sub.UserId, sub.DeezerPlaylistId);
+                    return (0, true);
+                case SubscriptionFate.PlaylistGone:
+                    _logger.LogWarning("Deezer sync: playlist {Playlist} for subscription {Id} is gone; skipping.", sub.JellyfinPlaylistId, sub.DeezerPlaylistId);
+                    return (0, true);
+                default:
+                    break;
+            }
+
+            try
+            {
+                return (await _importService.SyncSubscriptionAsync(sub, cancellationToken).ConfigureAwait(false), true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Deezer sync: subscription {Id} failed; continuing with the rest.", sub.DeezerPlaylistId);
+                return (0, false);
+            }
         }
     }
 }
