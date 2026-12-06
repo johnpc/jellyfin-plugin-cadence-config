@@ -47,5 +47,28 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
                 .ToArray();
             plugin.SaveConfiguration();
         }
+
+        /// <summary>Forgets a subscription (its owner is gone). No-op when it isn't stored.</summary>
+        /// <param name="userId">The subscribing user.</param>
+        /// <param name="deezerId">The Deezer playlist id.</param>
+        public static void Remove(Guid userId, string deezerId)
+        {
+            var plugin = Plugin.Instance;
+            if (plugin == null)
+            {
+                return;
+            }
+
+            var kept = plugin.Configuration.DeezerSubscriptions
+                .Where(s => !(s.UserId == userId && string.Equals(s.DeezerPlaylistId, deezerId, StringComparison.Ordinal)))
+                .ToArray();
+            if (kept.Length == plugin.Configuration.DeezerSubscriptions.Length)
+            {
+                return;
+            }
+
+            plugin.Configuration.DeezerSubscriptions = kept;
+            plugin.SaveConfiguration();
+        }
     }
 }
