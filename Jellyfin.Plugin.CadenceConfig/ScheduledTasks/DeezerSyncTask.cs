@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.CadenceConfig.Deezer;
 using Jellyfin.Plugin.CadenceConfig.Sync;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Playlists;
@@ -104,24 +105,31 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
 
             var totalAdded = 0;
             var failed = 0;
+            var toGrab = new List<DeezerTrack>();
             for (var i = 0; i < subscriptions.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var (added, ok) = await SyncOneAsync(subscriptions[i], cancellationToken).ConfigureAwait(false);
-                totalAdded += added;
+                var (outcome, ok) = await SyncOneAsync(subscriptions[i], cancellationToken).ConfigureAwait(false);
+                totalAdded += outcome.Added;
+                toGrab.AddRange(outcome.FreshMissing);
                 failed += ok ? 0 : 1;
                 progress.Report((i + 1) * 100.0 / subscriptions.Length);
             }
 
+            // ONE import for the whole run: 21 concurrent imports locked the grabber's SQLite database
+            // ("database is locked") and four of them died with lines never requested.
+            var queued = await _importService.GrabAsync(toGrab, cancellationToken).ConfigureAwait(false);
+
             _logger.LogInformation(
-                "Deezer sync complete: {Count} subscription(s), {Added} track(s) added, {Failed} failed.",
+                "Deezer sync complete: {Count} subscription(s), {Added} track(s) added, {Failed} failed, {Queued} new missing track(s) queued to grab.",
                 subscriptions.Length,
                 totalAdded,
-                failed);
+                failed,
+                queued);
         }
 
         /// <summary>Triage, then sync one subscription; never throws past a single subscription.</summary>
-        private async Task<(int Added, bool Ok)> SyncOneAsync(DeezerSubscription sub, CancellationToken cancellationToken)
+        private async Task<(SyncOutcome Outcome, bool Ok)> SyncOneAsync(DeezerSubscription sub, CancellationToken cancellationToken)
         {
             var ownerExists = _userManager.GetUserById(sub.UserId) != null;
             var playlistExists = Guid.TryParse(sub.JellyfinPlaylistId, out var pid) && _libraryManager.GetItemById(pid) is Playlist;
@@ -130,10 +138,10 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
                 case SubscriptionFate.OwnerGone:
                     _logger.LogWarning("Deezer sync: owner {User} of subscription {Id} no longer exists; pruning it.", sub.UserId, sub.DeezerPlaylistId);
                     DeezerSubscriptionStore.Remove(sub.UserId, sub.DeezerPlaylistId);
-                    return (0, true);
+                    return (SyncOutcome.Nothing, true);
                 case SubscriptionFate.PlaylistGone:
                     _logger.LogWarning("Deezer sync: playlist {Playlist} for subscription {Id} is gone; skipping.", sub.JellyfinPlaylistId, sub.DeezerPlaylistId);
-                    return (0, true);
+                    return (SyncOutcome.Nothing, true);
                 default:
                     break;
             }
@@ -145,7 +153,7 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogError(ex, "Deezer sync: subscription {Id} failed; continuing with the rest.", sub.DeezerPlaylistId);
-                return (0, false);
+                return (SyncOutcome.Nothing, false);
             }
         }
     }

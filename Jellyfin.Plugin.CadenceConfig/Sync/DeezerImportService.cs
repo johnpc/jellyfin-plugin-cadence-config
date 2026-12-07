@@ -110,30 +110,24 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
         }
 
         /// <summary>
-        /// Re-syncs one existing subscription: re-matches against the (possibly grown) library, additively
-        /// adds any newly-owned tracks to the already-created Jellyfin playlist, and asks the grabber for
-        /// missing tracks that are NEW to the Deezer playlist since the last run (<see cref="NewTracks"/>).
+        /// Re-syncs one existing subscription: re-matches against the (possibly grown) library and
+        /// additively adds any newly-owned tracks to the already-created Jellyfin playlist.
         /// </summary>
         /// <param name="subscription">The subscription to refresh.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>The number of tracks newly added to the playlist.</returns>
-        public async Task<int> SyncSubscriptionAsync(DeezerSubscription subscription, CancellationToken cancellationToken)
+        /// <returns>Tracks newly added, plus missing tracks new to the Deezer list (batched by the caller).</returns>
+        public async Task<SyncOutcome> SyncSubscriptionAsync(DeezerSubscription subscription, CancellationToken cancellationToken)
         {
             var imported = await _deezer.FetchPlaylistAsync(subscription.DeezerPlaylistId, cancellationToken).ConfigureAwait(false);
             if (imported == null)
             {
                 _logger.LogWarning("Deezer subscription {Id} unavailable this run; skipping.", subscription.DeezerPlaylistId);
-                return 0;
+                return SyncOutcome.Nothing;
             }
 
             var match = DeezerMatcher.Match(imported.Tracks, BuildLibraryIndex(subscription.UserId));
             var added = await AddNewTracksAsync(subscription.JellyfinPlaylistId, subscription.UserId, match.FoundItemIds).ConfigureAwait(false);
             var fresh = NewTracks.Since(subscription.KnownTrackIds, match.MissingTracks);
-            if (fresh.Count > 0)
-            {
-                _ = Task.Run(() => _grabFulfillment.FulfillAsync(fresh, CancellationToken.None));
-            }
-
             DeezerSubscriptionStore.Save(subscription.UserId, subscription.DeezerPlaylistId, subscription.JellyfinPlaylistId, match.MissingArtists, NewTracks.Ids(imported.Tracks));
 
             _logger.LogInformation(
@@ -145,8 +139,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
                 match.MissingArtistCount,
                 fresh.Count);
 
-            return added;
+            return new SyncOutcome(added, fresh);
         }
+
+        /// <summary>Queue ONE grabber import for a whole run's new missing tracks.</summary>
+        /// <param name="tracks">Missing tracks new to their playlists, across every subscription.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>How many the grabber accepted.</returns>
+        public Task<int> GrabAsync(IReadOnlyList<DeezerTrack> tracks, CancellationToken cancellationToken) =>
+            _grabFulfillment.FulfillAsync(tracks, cancellationToken);
 
         /// <summary>
         /// The current missing artists for a mirrored playlist, recomputed against the user's library (an
@@ -223,8 +224,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
         private Dictionary<TrackKey, string> BuildLibraryIndex(Guid userId) =>
             LibraryIndex.Build(_libraryManager, userId);
 
-        /// <summary>Mark the playlist public (OpenAccess) directly on the entity — Jellyfin's UpdatePlaylist
-        /// API resolves the user from the request token, which a server-side call lacks.</summary>
+        /// <summary>Mark the playlist public (OpenAccess) on the entity; UpdatePlaylist needs a request user.</summary>
         private async Task MakePublicAsync(string playlistId, CancellationToken cancellationToken)
         {
             if (Guid.TryParse(playlistId, out var pid)
