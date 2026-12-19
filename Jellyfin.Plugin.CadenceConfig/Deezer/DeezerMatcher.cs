@@ -29,13 +29,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Deezer
             foreach (var t in deezerTracks)
             {
                 var artist = t.Artist?.Name;
-                var key = new TrackKey(artist, t.Title);
-                if (!key.IsValid)
+                var candidates = TrackKeyCandidates.ForDeezerTrack(t);
+                if (candidates.Count == 0)
                 {
                     continue;
                 }
 
-                if (libraryByKey.TryGetValue(key, out var id))
+                if (TryResolve(candidates, libraryByKey, out var id))
                 {
                     if (seenIds.Add(id))
                     {
@@ -54,6 +54,24 @@ namespace Jellyfin.Plugin.CadenceConfig.Deezer
             }
 
             return new DeezerMatchResult(foundIds, missingArtists, missingTracks);
+        }
+
+        private static bool TryResolve(
+            IReadOnlyList<TrackKey> candidates,
+            IReadOnlyDictionary<TrackKey, string> libraryByKey,
+            out string id)
+        {
+            foreach (var key in candidates)
+            {
+                if (libraryByKey.TryGetValue(key, out var found))
+                {
+                    id = found;
+                    return true;
+                }
+            }
+
+            id = string.Empty;
+            return false;
         }
     }
 }

@@ -13,6 +13,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Deezer
         [JsonPropertyName("title")]
         public string? Title { get; set; }
 
+        /// <summary>Gets or sets Deezer's short title — the title without its "(feat. …)" / "(From …)" suffix, a cheaper match key.</summary>
+        [JsonPropertyName("title_short")]
+        public string? TitleShort { get; set; }
+
         /// <summary>Gets or sets the track's artist.</summary>
         [JsonPropertyName("artist")]
         public DeezerArtist? Artist { get; set; }
