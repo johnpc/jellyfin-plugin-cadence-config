@@ -74,8 +74,8 @@ reuse the same values.
    identifier such as `media.com.example.jellyfin`. Turn on **MusicKit**, then click **Continue** and
    **Register**.
 3. **Create the key.** Open [Keys](https://developer.apple.com/account/resources/authkeys/list), click **+**
-   and enter a name. Tick **Media Services** (if you have several Media IDs, click **Configure** and pick
-   the one from step 2). Click **Continue**, then **Confirm**.
+   and enter a name. Tick **Media Services**, click **Configure** next to it, choose the Media ID from
+   step 2 and click **Save**. Then click **Continue** and **Register**.
 4. **Copy the Key ID and download the key.** The 10-character **Key ID** is shown under the key's name.
    Click **Download** to save the `.p8` file. Apple only lets you download it once, so keep a copy
    somewhere safe.
@@ -91,7 +91,8 @@ reuse the same values.
 6. **Save.** The change applies right away, with no restart.
 
 If it doesn't work, search the Jellyfin log for `Apple Music`. "private key could not be read" means the
-`.p8` text is incomplete; status `401` means the Team ID, Key ID and key don't belong together.
+`.p8` text is incomplete; status `401` means the Team ID, Key ID and key don't belong together,
+or that the key is new: Apple can take a few minutes to accept one everywhere.
 
 The key stays on your Jellyfin server, where it signs short-lived tokens. Apple's own instructions:
 [media identifier](https://developer.apple.com/help/account/configure-app-capabilities/create-a-media-identifier-and-private-key/),
