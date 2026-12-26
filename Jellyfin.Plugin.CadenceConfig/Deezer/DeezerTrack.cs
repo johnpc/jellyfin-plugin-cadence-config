@@ -28,5 +28,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Deezer
         /// <summary>Gets or sets the track's position within its album (1-based), for the track-number tag.</summary>
         [JsonPropertyName("track_position")]
         public int TrackPosition { get; set; }
+
+        /// <summary>Gets or sets the disc the track is on.</summary>
+        [JsonPropertyName("disk_number")]
+        public int DiscNumber { get; set; }
+
+        /// <summary>Gets or sets the track's length in seconds, which tells one version of a song from another.</summary>
+        [JsonPropertyName("duration")]
+        public double DurationSeconds { get; set; }
     }
 }
