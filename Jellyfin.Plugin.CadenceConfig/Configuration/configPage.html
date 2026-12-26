@@ -137,6 +137,10 @@
             </div>
         </div>
         <script type="text/javascript">
+            // Jellyfin keeps earlier settings pages in the document, and other plugins use the same field ids
+            // (Enabled, AppleMusicKeyId), so only ever look inside this page. The newest copy is the one on screen.
+            var page = Array.prototype.slice.call(document.querySelectorAll('#CadenceConfigPage')).pop();
+
             var CadenceConfig = {
                 pluginUniqueId: '7d49437c-2e97-430f-b6b7-fa9d58110448'
             };
@@ -171,11 +175,11 @@
             }
 
             function renderUsers(result) {
-                var status = document.querySelector('#StorytellerAdminStatus');
+                var status = page.querySelector('#StorytellerAdminStatus');
                 status.textContent = result.AdminConnected
                     ? 'Connected as ' + result.AdminUsername + '. New users get a Storyteller account automatically.'
                     : 'Not connected. Until an admin account is connected, only users mapped below can use Storyteller features.';
-                var body = document.querySelector('#StorytellerUsers tbody');
+                var body = page.querySelector('#StorytellerUsers tbody');
                 body.innerHTML = '';
                 result.Users.forEach(function (row) {
                     var tr = document.createElement('tr');
@@ -218,44 +222,44 @@
 
             function loadUsers() {
                 return adminCall('GET', 'Users').then(renderUsers, function () {
-                    document.querySelector('#StorytellerAdminStatus').textContent = 'Could not load users (is the plugin up to date?).';
+                    page.querySelector('#StorytellerAdminStatus').textContent = 'Could not load users (is the plugin up to date?).';
                 });
             }
 
-            document.querySelector('#StorytellerAdminConnect').addEventListener('click', function () {
-                var username = document.querySelector('#StorytellerAdminUsername').value;
-                var password = document.querySelector('#StorytellerAdminPassword').value;
+            page.querySelector('#StorytellerAdminConnect').addEventListener('click', function () {
+                var username = page.querySelector('#StorytellerAdminUsername').value;
+                var password = page.querySelector('#StorytellerAdminPassword').value;
                 if (!username || !password) { Dashboard.alert('Enter the Storyteller admin username and password.'); return; }
                 Dashboard.showLoadingMsg();
                 adminCall('POST', 'Login', { Username: username, Password: password }).then(function () {
-                    document.querySelector('#StorytellerAdminPassword').value = '';
+                    page.querySelector('#StorytellerAdminPassword').value = '';
                     Dashboard.hideLoadingMsg();
                     loadUsers();
                 }, function (err) { Dashboard.hideLoadingMsg(); Dashboard.alert(describeFailure(err, 'Connect')); });
             });
 
-            document.querySelector('#StorytellerAdminDisconnect').addEventListener('click', function () {
+            page.querySelector('#StorytellerAdminDisconnect').addEventListener('click', function () {
                 adminCall('DELETE', 'Login').then(loadUsers, function (err) { Dashboard.alert(describeFailure(err, 'Disconnect')); });
             });
 
-            Array.prototype.forEach.call(document.querySelectorAll('.CadenceConfigForm'), function (form) {
+            Array.prototype.forEach.call(page.querySelectorAll('.CadenceConfigForm'), function (form) {
               form.addEventListener('submit', function (e) {
                     e.preventDefault();
                     Dashboard.showLoadingMsg();
 
                     ApiClient.getPluginConfiguration(CadenceConfig.pluginUniqueId).then(function (config) {
-                        config.MarlinUrl = document.querySelector('#MarlinUrl').value;
-                        config.SignupUrl = document.querySelector('#SignupUrl').value;
-                        config.CastReceiverAppId = document.querySelector('#CastReceiverAppId').value;
-                        config.LidarrUrl = document.querySelector('#LidarrUrl').value;
-                        config.LidarrApiKey = document.querySelector('#LidarrApiKey').value;
-                        config.SyncIntervalHours = parseInt(document.querySelector('#SyncIntervalHours').value, 10) || 12;
-                        config.StorytellerUrl = document.querySelector('#StorytellerUrl').value;
-                        config.StorytellerSyncIntervalMinutes = parseInt(document.querySelector('#StorytellerSyncIntervalMinutes').value, 10) || 5;
-                        config.AppleMusicTeamId = document.querySelector('#AppleMusicTeamId').value.trim();
-                        config.AppleMusicKeyId = document.querySelector('#AppleMusicKeyId').value.trim();
-                        config.AppleMusicPrivateKey = document.querySelector('#AppleMusicPrivateKey').value.trim();
-                        config.AppleMusicStorefront = document.querySelector('#AppleMusicStorefront').value.trim();
+                        config.MarlinUrl = page.querySelector('#MarlinUrl').value;
+                        config.SignupUrl = page.querySelector('#SignupUrl').value;
+                        config.CastReceiverAppId = page.querySelector('#CastReceiverAppId').value;
+                        config.LidarrUrl = page.querySelector('#LidarrUrl').value;
+                        config.LidarrApiKey = page.querySelector('#LidarrApiKey').value;
+                        config.SyncIntervalHours = parseInt(page.querySelector('#SyncIntervalHours').value, 10) || 12;
+                        config.StorytellerUrl = page.querySelector('#StorytellerUrl').value;
+                        config.StorytellerSyncIntervalMinutes = parseInt(page.querySelector('#StorytellerSyncIntervalMinutes').value, 10) || 5;
+                        config.AppleMusicTeamId = page.querySelector('#AppleMusicTeamId').value.trim();
+                        config.AppleMusicKeyId = page.querySelector('#AppleMusicKeyId').value.trim();
+                        config.AppleMusicPrivateKey = page.querySelector('#AppleMusicPrivateKey').value.trim();
+                        config.AppleMusicStorefront = page.querySelector('#AppleMusicStorefront').value.trim();
 
                         ApiClient.updatePluginConfiguration(CadenceConfig.pluginUniqueId, config).then(function (result) {
                             Dashboard.processPluginConfigurationUpdateResult(result);
@@ -266,23 +270,23 @@
               });
             });
 
-            document.querySelector('#CadenceConfigPage').addEventListener('pageshow', function () {
+            page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();
 
                 ApiClient.getPluginConfiguration(CadenceConfig.pluginUniqueId).then(function (config) {
-                    document.querySelector('#AppleMusicTeamId').value = config.AppleMusicTeamId || '';
-                    document.querySelector('#AppleMusicKeyId').value = config.AppleMusicKeyId || '';
-                    document.querySelector('#AppleMusicPrivateKey').value = config.AppleMusicPrivateKey || '';
-                    document.querySelector('#AppleMusicStorefront').value = config.AppleMusicStorefront || 'us';
-                    document.querySelector('#MarlinUrl').value = config.MarlinUrl || '';
-                    document.querySelector('#SignupUrl').value = config.SignupUrl || '';
-                    document.querySelector('#CastReceiverAppId').value = config.CastReceiverAppId || '';
-                    document.querySelector('#LidarrUrl').value = config.LidarrUrl || '';
-                    document.querySelector('#LidarrApiKey').value = config.LidarrApiKey || '';
-                    document.querySelector('#SyncIntervalHours').value = config.SyncIntervalHours || 12;
-                    document.querySelector('#StorytellerUrl').value = config.StorytellerUrl || '';
-                    document.querySelector('#StorytellerSyncIntervalMinutes').value = config.StorytellerSyncIntervalMinutes || 5;
-                    document.querySelector('#StorytellerAdminUsername').value = config.StorytellerAdminUsername || '';
+                    page.querySelector('#AppleMusicTeamId').value = config.AppleMusicTeamId || '';
+                    page.querySelector('#AppleMusicKeyId').value = config.AppleMusicKeyId || '';
+                    page.querySelector('#AppleMusicPrivateKey').value = config.AppleMusicPrivateKey || '';
+                    page.querySelector('#AppleMusicStorefront').value = config.AppleMusicStorefront || 'us';
+                    page.querySelector('#MarlinUrl').value = config.MarlinUrl || '';
+                    page.querySelector('#SignupUrl').value = config.SignupUrl || '';
+                    page.querySelector('#CastReceiverAppId').value = config.CastReceiverAppId || '';
+                    page.querySelector('#LidarrUrl').value = config.LidarrUrl || '';
+                    page.querySelector('#LidarrApiKey').value = config.LidarrApiKey || '';
+                    page.querySelector('#SyncIntervalHours').value = config.SyncIntervalHours || 12;
+                    page.querySelector('#StorytellerUrl').value = config.StorytellerUrl || '';
+                    page.querySelector('#StorytellerSyncIntervalMinutes').value = config.StorytellerSyncIntervalMinutes || 5;
+                    page.querySelector('#StorytellerAdminUsername').value = config.StorytellerAdminUsername || '';
                     loadUsers();
                     Dashboard.hideLoadingMsg();
                 });
