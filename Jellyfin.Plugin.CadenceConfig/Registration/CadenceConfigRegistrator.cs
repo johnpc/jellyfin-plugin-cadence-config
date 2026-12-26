@@ -1,5 +1,7 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Net.Http;
+using Jellyfin.Plugin.CadenceConfig.AppleMusic;
 using Jellyfin.Plugin.CadenceConfig.Covers;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
 using Jellyfin.Plugin.CadenceConfig.Grab;
@@ -10,6 +12,7 @@ using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.CadenceConfig.Registration
 {
@@ -29,8 +32,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("Jellyfin-CadenceConfig/1.0 (+https://github.com/johnpc/jellyfin-plugin-cadence-config)");
             });
 
-            // The Deezer import controller resolves this to read public playlists.
+            // Playlist import reads Deezer (no key) or Apple Music (the admin's own key).
             serviceCollection.AddSingleton<DeezerClient>();
+            serviceCollection.AddSingleton(sp => new AppleMusicApi(
+                sp.GetRequiredService<IHttpClientFactory>(),
+                () => AppleMusicCredentials.FromConfiguration(Plugin.GetConfiguration()),
+                () => DateTimeOffset.UtcNow,
+                sp.GetRequiredService<ILogger<AppleMusicApi>>()));
+            serviceCollection.AddSingleton<AppleMusicPlaylistClient>();
+            serviceCollection.AddSingleton<PlaylistSource>();
 
             // Shared by the import controller (one-shot) and the sync scheduled task (recurring).
             serviceCollection.AddSingleton<DeezerImportService>();

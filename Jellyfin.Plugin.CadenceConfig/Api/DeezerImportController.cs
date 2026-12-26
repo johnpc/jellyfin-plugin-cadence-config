@@ -67,7 +67,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
             var result = await _importService.ImportAsync(acting.Value, url, isPublic, cancellationToken).ConfigureAwait(false);
             if (result == null)
             {
-                return BadRequest("Could not read that Deezer playlist (private, not found, or bad URL).");
+                return BadRequest("Could not read that playlist (private, not found, or bad URL).");
             }
 
             return result;

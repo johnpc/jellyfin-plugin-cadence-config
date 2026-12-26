@@ -39,10 +39,10 @@
                         <input id="LidarrApiKey" name="LidarrApiKey" type="text" is="emby-input" />
                         <div class="fieldDescription">Kept on the server — the plugin injects it into request calls. Never sent to clients.</div>
                     </div>
-                    <h3>Deezer playlist sync</h3>
+                    <h3>Playlist import and sync</h3>
                     <p class="fieldDescription">
-                        Importing a Deezer playlist (via the Cadence client) creates a matching Jellyfin
-                        playlist and subscribes it. The "Sync Deezer Playlists" scheduled task then keeps
+                        Importing a Deezer or Apple Music playlist (via the Cadence client) creates a matching Jellyfin
+                        playlist and subscribes it. The "Sync Imported Playlists" scheduled task then keeps
                         each playlist up to date, adding tracks as they arrive in your library (e.g. after
                         Lidarr fills in a previously-missing artist). It only adds — it never removes tracks.
                     </p>
@@ -50,6 +50,42 @@
                         <label for="SyncIntervalHours">Sync interval (hours):</label>
                         <input id="SyncIntervalHours" name="SyncIntervalHours" type="number" min="1" is="emby-input" />
                         <div class="fieldDescription">How often the sync task runs. Default 12. Takes effect after the next Jellyfin restart.</div>
+                    </div>
+                    <h3>Apple Music</h3>
+                    <p class="fieldDescription">
+                        Fill in all of these to let users import Apple Music playlists. Deezer imports need no key, but Deezer's public API is reported to be closing in January 2027. The key stays on this server.
+                    </p>
+                    <details style="margin-bottom: 1.5em;">
+                        <summary><strong>How to get these values (about 5 minutes)</strong></summary>
+                        <p>You need a paid <a is="emby-linkbutton" class="button-link" href="https://developer.apple.com/programs/" target="_blank" rel="noopener">Apple Developer Program</a> membership, signed in as the Account Holder or an Admin. An Apple Music subscription is not needed. If you already made a key for another Jellyfin plugin, reuse the same values and skip to step 4.</p>
+                        <ol>
+                            <li><strong>Copy your Team ID.</strong> Open <a is="emby-linkbutton" class="button-link" href="https://developer.apple.com/account#MembershipDetailsCard" target="_blank" rel="noopener">Membership details</a> and copy the 10-character Team ID.</li>
+                            <li><strong>Register a Media ID.</strong> Open <a is="emby-linkbutton" class="button-link" href="https://developer.apple.com/account/resources/identifiers/list" target="_blank" rel="noopener">Identifiers</a>, click <strong>+</strong>, choose <strong>Media IDs</strong> and click Continue. Enter any description (e.g. Jellyfin) and an identifier such as media.com.example.jellyfin. Turn on <strong>MusicKit</strong>, then click Continue and Register.</li>
+                            <li><strong>Create the key.</strong> Open <a is="emby-linkbutton" class="button-link" href="https://developer.apple.com/account/resources/authkeys/list" target="_blank" rel="noopener">Keys</a>, click <strong>+</strong> and enter a name. Tick <strong>Media Services</strong> (if you have several Media IDs, click Configure and pick the one from step 2). Click Continue, then Confirm.</li>
+                            <li><strong>Copy the Key ID and download the key.</strong> The 10-character Key ID is shown under the key's name. Click <strong>Download</strong> to save the .p8 file. Apple only lets you download it once, so keep a copy somewhere safe.</li>
+                            <li><strong>Paste the private key.</strong> Open the .p8 file in a text editor and copy everything, including the BEGIN and END lines, into Private key below.</li>
+                            <li><strong>Set the storefront.</strong> Use the two letters after music.apple.com/ in your country's Apple Music links, e.g. us or gb. Then click Save.</li>
+                        </ol>
+                    </details>
+                    <div class="inputContainer">
+                        <label for="AppleMusicTeamId">Team ID:</label>
+                        <input id="AppleMusicTeamId" name="AppleMusicTeamId" type="text" is="emby-input" autocomplete="off" />
+                        <div class="fieldDescription">10 characters, from step 1.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label for="AppleMusicKeyId">Key ID:</label>
+                        <input id="AppleMusicKeyId" name="AppleMusicKeyId" type="text" is="emby-input" autocomplete="off" />
+                        <div class="fieldDescription">10 characters, from step 4.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label for="AppleMusicPrivateKey">Private key:</label>
+                        <textarea id="AppleMusicPrivateKey" name="AppleMusicPrivateKey" rows="6" is="emby-textarea" class="emby-textarea" autocomplete="off" spellcheck="false"></textarea>
+                        <div class="fieldDescription">Everything in the .p8 file, including the BEGIN and END lines (step 5).</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label for="AppleMusicStorefront">Storefront:</label>
+                        <input id="AppleMusicStorefront" name="AppleMusicStorefront" type="text" maxlength="2" is="emby-input" />
+                        <div class="fieldDescription">Two-letter country code of the Apple Music catalog to read. Default us.</div>
                     </div>
                     <h3>Storyteller (Whispersync + read-along)</h3>
                     <p class="fieldDescription">
@@ -216,6 +252,10 @@
                         config.SyncIntervalHours = parseInt(document.querySelector('#SyncIntervalHours').value, 10) || 12;
                         config.StorytellerUrl = document.querySelector('#StorytellerUrl').value;
                         config.StorytellerSyncIntervalMinutes = parseInt(document.querySelector('#StorytellerSyncIntervalMinutes').value, 10) || 5;
+                        config.AppleMusicTeamId = document.querySelector('#AppleMusicTeamId').value.trim();
+                        config.AppleMusicKeyId = document.querySelector('#AppleMusicKeyId').value.trim();
+                        config.AppleMusicPrivateKey = document.querySelector('#AppleMusicPrivateKey').value.trim();
+                        config.AppleMusicStorefront = document.querySelector('#AppleMusicStorefront').value.trim();
 
                         ApiClient.updatePluginConfiguration(CadenceConfig.pluginUniqueId, config).then(function (result) {
                             Dashboard.processPluginConfigurationUpdateResult(result);
@@ -230,6 +270,10 @@
                 Dashboard.showLoadingMsg();
 
                 ApiClient.getPluginConfiguration(CadenceConfig.pluginUniqueId).then(function (config) {
+                    document.querySelector('#AppleMusicTeamId').value = config.AppleMusicTeamId || '';
+                    document.querySelector('#AppleMusicKeyId').value = config.AppleMusicKeyId || '';
+                    document.querySelector('#AppleMusicPrivateKey').value = config.AppleMusicPrivateKey || '';
+                    document.querySelector('#AppleMusicStorefront').value = config.AppleMusicStorefront || 'us';
                     document.querySelector('#MarlinUrl').value = config.MarlinUrl || '';
                     document.querySelector('#SignupUrl').value = config.SignupUrl || '';
                     document.querySelector('#CastReceiverAppId').value = config.CastReceiverAppId || '';

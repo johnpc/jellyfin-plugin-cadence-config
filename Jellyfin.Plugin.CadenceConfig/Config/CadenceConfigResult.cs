@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.CadenceConfig.AppleMusic;
 using Jellyfin.Plugin.CadenceConfig.Configuration;
 
 namespace Jellyfin.Plugin.CadenceConfig.Config
@@ -39,6 +40,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Config
         /// or key — so the client can surface the "import a Deezer playlist" flow.
         /// </summary>
         public bool DeezerImport { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the import endpoint also accepts Apple Music playlists
+        /// (the admin has entered Apple Music credentials, which themselves are never returned).
+        /// </summary>
+        public bool AppleMusicImport { get; set; }
 
         /// <summary>
         /// Gets a value indicating whether the retired precomputed Home-shelves endpoint
@@ -86,6 +93,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Config
                 LidarrProxy = !string.IsNullOrWhiteSpace(config.LidarrUrl)
                     && !string.IsNullOrWhiteSpace(config.LidarrApiKey),
                 DeezerImport = true, // plugin serving this response IS the import endpoint's host
+                AppleMusicImport = AppleMusicCredentials.FromConfiguration(config).IsComplete,
                 MusicGrabberUrl = config.MusicGrabberUrl ?? string.Empty,
                 Storyteller = !string.IsNullOrWhiteSpace(config.StorytellerUrl),
             };

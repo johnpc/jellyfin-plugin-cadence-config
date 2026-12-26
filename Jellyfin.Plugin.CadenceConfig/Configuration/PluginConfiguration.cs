@@ -30,7 +30,32 @@ namespace Jellyfin.Plugin.CadenceConfig.Configuration
             StorytellerLinks = Array.Empty<StorytellerLink>();
             StorytellerAdminUsername = string.Empty;
             StorytellerAdminToken = string.Empty;
+            AppleMusicTeamId = string.Empty;
+            AppleMusicKeyId = string.Empty;
+            AppleMusicPrivateKey = string.Empty;
+            AppleMusicStorefront = "us";
         }
+
+        /// <summary>
+        /// Gets or sets the Apple Developer team id. With the key id and private key set, the plugin reads
+        /// Apple Music instead of Deezer.
+        /// </summary>
+        public string AppleMusicTeamId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the id of the admin's MusicKit private key.
+        /// </summary>
+        public string AppleMusicKeyId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the contents of the MusicKit key's .p8 file. Used only on the server to sign tokens.
+        /// </summary>
+        public string AppleMusicPrivateKey { get; set; }
+
+        /// <summary>
+        /// Gets or sets the two-letter Apple Music storefront to read.
+        /// </summary>
+        public string AppleMusicStorefront { get; set; }
 
         /// <summary>
         /// Gets or sets the marlin-search (Meilisearch) base URL for faster search. Handed to
