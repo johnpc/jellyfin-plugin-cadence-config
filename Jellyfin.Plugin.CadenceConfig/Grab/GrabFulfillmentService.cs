@@ -39,8 +39,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Grab
                 return 0;
             }
 
-            var lines = BulkImportLines.Build(missing);
-            var queued = await _grabber.QueueAsync(lines, cancellationToken).ConfigureAwait(false);
+            var queued = await _grabber.QueueAsync(BulkImportRequest.For(missing), cancellationToken).ConfigureAwait(false);
             _logger.LogInformation("Grab fulfillment: {Queued} of {Total} missing track(s) queued for verified download.", queued, missing.Count);
             return queued;
         }

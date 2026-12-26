@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Jellyfin.Plugin.CadenceConfig.AppleMusic;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
+using Jellyfin.Plugin.CadenceConfig.Grab;
 using Jellyfin.Plugin.CadenceConfig.Sync;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -14,9 +15,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
 {
     public class PlaylistSourceTests
     {
-        private const string PlaylistPath = "/v1/catalog/us/playlists/pl.abc?include[songs]=artists";
-        private const string NextPath = "/v1/catalog/us/playlists/pl.abc/tracks?offset=1";
-        private const string SecondPage = NextPath + "&include=artists";
+        private const string PlaylistPath = "/v1/catalog/us/playlists/pl.abc";
+        private const string SecondPage = "/v1/catalog/us/playlists/pl.abc/tracks?offset=1";
+        private const string Details = "/v1/catalog/us/songs?ids=1615585008,i.unnumbered,99&include=artists,albums";
 
         private static PlaylistSource Source(AppleMusicFixture web)
         {
@@ -31,10 +32,16 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var web = new AppleMusicFixture();
             web.Bodies[PlaylistPath] = $@"{{""data"":[{{""id"":""pl.abc"",""attributes"":{{""name"":""Today's Hits""}},
-                ""relationships"":{{""tracks"":{{""next"":""{NextPath}"",""data"":[
-                {{""id"":""1615585008"",""attributes"":{{""name"":""As It Was"",""artistName"":""Harry Styles"",""albumName"":""Harry's House""}}}}]}}}}}}]}}";
-            web.Bodies[SecondPage] = @"{""data"":[{""id"":""i.unnumbered"",""attributes"":{""name"":""Why Not?"",""artistName"":""Offset, Quavo & Loe Shimmy""},
-                ""relationships"":{""artists"":{""data"":[{""attributes"":{""name"":""Offset""}},{""attributes"":{""name"":""Quavo""}}]}}}]}";
+                ""relationships"":{{""tracks"":{{""next"":""{SecondPage}"",""data"":[{{""id"":""1615585008""}}]}}}}}}]}}";
+            web.Bodies[SecondPage] = @"{""data"":[{""id"":""i.unnumbered""},
+                {""id"":""99"",""attributes"":{""name"":""A Video"",""artistName"":""Someone""}}]}";
+            web.Bodies[Details] = @"{""data"":[
+                {""id"":""i.unnumbered"",""attributes"":{""name"":""Why Not?"",""artistName"":""Offset, Quavo & Loe Shimmy""},
+                 ""relationships"":{""artists"":{""data"":[{""attributes"":{""name"":""Offset""}},{""attributes"":{""name"":""Quavo""}}]}}},
+                {""id"":""1615585008"",""attributes"":{""name"":""As It Was"",""artistName"":""Harry Styles"",
+                  ""albumName"":""Harry's House - Single"",""trackNumber"":4,""discNumber"":1,""durationInMillis"":167303,
+                  ""artwork"":{""url"":""https://is1-ssl.mzstatic.com/a/{w}x{h}bb.jpg""}},
+                 ""relationships"":{""albums"":{""data"":[{""attributes"":{""artistName"":""Harry Styles"",""releaseDate"":""2022-05-20""}}]}}}]}";
             return web;
         }
 
@@ -62,15 +69,20 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             playlist!.Title.Should().Be("Today's Hits");
             playlist.Tracks.Select(t => (t.Id, t.Title, t.Artist!.Name)).Should().Equal(
                 (1615585008L, "As It Was", "Harry Styles"),
-                (0L, "Why Not?", "Offset"));
-            playlist.Tracks[0].Album!.Title.Should().Be("Harry's House");
+                (0L, "Why Not?", "Offset"),
+                (99L, "A Video", "Someone"));
+            StatedAlbum.From(playlist.Tracks[0]).Should().Be(
+                new StatedAlbum("Harry's House", "Harry Styles", "2022", 4, 1, "https://is1-ssl.mzstatic.com/a/1000x1000bb.jpg"));
+            playlist.Tracks[0].DurationSeconds.Should().BeApproximately(167.303, 1e-9);
         }
 
-        [Fact]
-        public async Task AppleMusicPlaylist_IsNullWhenAPageIsMissing()
+        [Theory]
+        [InlineData(SecondPage)]
+        [InlineData(Details)]
+        public async Task AppleMusicPlaylist_IsNullWhenPartOfItIsMissing(string path)
         {
             var web = TwoPages();
-            web.Bodies.Remove(SecondPage);
+            web.Bodies.Remove(path);
 
             (await Source(web).FetchPlaylistAsync("pl.abc", CancellationToken.None))
                 .Should().BeNull("half a playlist would make the rest look new on the next sync");

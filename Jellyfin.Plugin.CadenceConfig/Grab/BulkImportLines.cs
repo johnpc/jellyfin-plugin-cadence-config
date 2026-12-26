@@ -1,54 +1,48 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
 
 namespace Jellyfin.Plugin.CadenceConfig.Grab
 {
     /// <summary>
-    /// Turns Deezer tracks into Music Grabber bulk-import lines ("Artist - Title"). The bulk path is
-    /// deliberate: a bulk/watched download must PROVE it is the requested artist and version
-    /// (fingerprint, expected duration, source metadata; live/remix/cover variants skipped) before it
-    /// is filed, whereas a hand-picked search result is trusted as-is — which is how a "Long Version"
-    /// or an "Official Live Video" used to land in a playlist under the wrong name.
+    /// Turns playlist tracks into Music Grabber bulk-import lines ("Artist - Title"). The bulk path is
+    /// used because it verifies each download against the requested artist, where a per-track pick would not.
+    /// The grabber tags files with the names on the line, so they are sent exactly as the service has them.
     /// </summary>
     public static class BulkImportLines
     {
-        /// <summary>The grabber skips any line longer than this.</summary>
         private const int MaxLineLength = 200;
 
-        /// <summary>
-        /// One line per track, deduped (case-insensitive), blanks and over-long lines dropped. Dashes
-        /// INSIDE an artist or title become spaces, because the grabber splits a line at its first
-        /// dash — "Jay-Z - Song" would otherwise read as artist "Jay".
-        /// </summary>
+        // The grabber splits a line at its first dash with spaces around it. "Jay-Z" is safe; only an artist
+        // that contains such a dash itself has to lose it.
+        private static readonly Regex SpacedDash = new(
+            @"\s+[-\u2013\u2014]\s+",
+            RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+        private static readonly Regex Whitespace = new(@"\s+", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+        /// <summary>Builds the lines, in order, each with its track; repeats and unusable tracks are left out.</summary>
         /// <param name="tracks">The tracks to request.</param>
-        /// <returns>The bulk-import lines.</returns>
-        public static IReadOnlyList<string> Build(IEnumerable<DeezerTrack> tracks)
+        /// <returns>The tracks by line.</returns>
+        public static IReadOnlyDictionary<string, DeezerTrack> Build(IEnumerable<DeezerTrack> tracks)
         {
             ArgumentNullException.ThrowIfNull(tracks);
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var lines = new List<string>();
-            foreach (var t in tracks)
+            var lines = new Dictionary<string, DeezerTrack>(StringComparer.OrdinalIgnoreCase);
+            foreach (var track in tracks)
             {
-                var artist = Undash(t.Artist?.Name);
-                var title = Undash(t.Title);
-                if (artist.Length == 0 || title.Length == 0)
-                {
-                    continue;
-                }
-
+                var artist = SpacedDash.Replace(Clean(track.Artist?.Name), " ");
+                var title = Clean(track.Title);
                 var line = $"{artist} - {title}";
-                if (line.Length <= MaxLineLength && seen.Add(line))
+                if (artist.Length > 0 && title.Length > 0 && line.Length <= MaxLineLength)
                 {
-                    lines.Add(line);
+                    lines.TryAdd(line, track);
                 }
             }
 
             return lines;
         }
 
-        private static string Undash(string? s) =>
-            string.Join(' ', (s ?? string.Empty).Replace('-', ' ').Replace('\u2013', ' ').Replace('\u2014', ' ')
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        private static string Clean(string? value) => Whitespace.Replace(value ?? string.Empty, " ").Trim();
     }
 }
