@@ -14,8 +14,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
 {
     public class PlaylistSourceTests
     {
-        private const string PlaylistPath = "/v1/catalog/us/playlists/pl.abc";
-        private const string SecondPage = "/v1/catalog/us/playlists/pl.abc/tracks?offset=1";
+        private const string PlaylistPath = "/v1/catalog/us/playlists/pl.abc?include[songs]=artists";
+        private const string NextPath = "/v1/catalog/us/playlists/pl.abc/tracks?offset=1";
+        private const string SecondPage = NextPath + "&include=artists";
 
         private static PlaylistSource Source(AppleMusicFixture web)
         {
@@ -30,9 +31,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var web = new AppleMusicFixture();
             web.Bodies[PlaylistPath] = $@"{{""data"":[{{""id"":""pl.abc"",""attributes"":{{""name"":""Today's Hits""}},
-                ""relationships"":{{""tracks"":{{""next"":""{SecondPage}"",""data"":[
+                ""relationships"":{{""tracks"":{{""next"":""{NextPath}"",""data"":[
                 {{""id"":""1615585008"",""attributes"":{{""name"":""As It Was"",""artistName"":""Harry Styles"",""albumName"":""Harry's House""}}}}]}}}}}}]}}";
-            web.Bodies[SecondPage] = @"{""data"":[{""id"":""i.unnumbered"",""attributes"":{""name"":""Heroes"",""artistName"":""David Bowie""}}]}";
+            web.Bodies[SecondPage] = @"{""data"":[{""id"":""i.unnumbered"",""attributes"":{""name"":""Why Not?"",""artistName"":""Offset, Quavo & Loe Shimmy""},
+                ""relationships"":{""artists"":{""data"":[{""attributes"":{""name"":""Offset""}},{""attributes"":{""name"":""Quavo""}}]}}}]}";
             return web;
         }
 
@@ -60,7 +62,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             playlist!.Title.Should().Be("Today's Hits");
             playlist.Tracks.Select(t => (t.Id, t.Title, t.Artist!.Name)).Should().Equal(
                 (1615585008L, "As It Was", "Harry Styles"),
-                (0L, "Heroes", "David Bowie"));
+                (0L, "Why Not?", "Offset"));
             playlist.Tracks[0].Album!.Title.Should().Be("Harry's House");
         }
 

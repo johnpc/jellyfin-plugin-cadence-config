@@ -30,7 +30,7 @@ namespace Jellyfin.Plugin.CadenceConfig.AppleMusic
         /// <returns>The playlist, or null when it could not be read in full.</returns>
         public async Task<DeezerImport?> FetchPlaylistAsync(string id, CancellationToken cancellationToken)
         {
-            var body = await _api.GetCatalogAsync($"playlists/{id}", cancellationToken).ConfigureAwait(false);
+            var body = await _api.GetCatalogAsync($"playlists/{id}?include[songs]=artists", cancellationToken).ConfigureAwait(false);
             if (body == null)
             {
                 return null;
@@ -47,7 +47,7 @@ namespace Jellyfin.Plugin.CadenceConfig.AppleMusic
             var next = AddPage(firstPage, tracks);
             for (var page = 1; page < MaxPages && next != null; page++)
             {
-                var more = await _api.GetAsync(next, cancellationToken).ConfigureAwait(false);
+                var more = await _api.GetAsync($"{next}&include=artists", cancellationToken).ConfigureAwait(false);
                 if (more == null)
                 {
                     return null;
@@ -76,11 +76,15 @@ namespace Jellyfin.Plugin.CadenceConfig.AppleMusic
         private static DeezerTrack ToTrack(JsonElement song)
         {
             var attributes = Child(song, "attributes");
+
+            // Apple's artistName joins every performer ("Offset, Quavo & Loe Shimmy"). Missing tracks are
+            // downloaded and tagged with this name, so use the first artist it lists, which is the lead.
+            var lead = Child(Child(Child(Child(song, "relationships"), "artists"), "data"), 0);
             return new DeezerTrack
             {
                 Id = long.TryParse(Text(song, "id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0,
                 Title = Text(attributes, "name"),
-                Artist = new DeezerArtist { Name = Text(attributes, "artistName") },
+                Artist = new DeezerArtist { Name = Text(Child(lead, "attributes"), "name") ?? Text(attributes, "artistName") },
                 Album = new DeezerAlbum { Title = Text(attributes, "albumName") },
             };
         }
