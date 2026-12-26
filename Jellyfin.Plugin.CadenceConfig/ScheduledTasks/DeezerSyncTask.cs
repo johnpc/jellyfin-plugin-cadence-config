@@ -54,14 +54,14 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
         }
 
         /// <inheritdoc />
-        public string Name => "Sync Deezer Playlists";
+        public string Name => "Sync Imported Playlists";
 
         /// <inheritdoc />
         public string Key => "CadenceConfigDeezerSync";
 
         /// <inheritdoc />
         public string Description =>
-            "Adds newly-available library tracks to each Jellyfin playlist imported from Deezer, keeping it in sync as the library grows.";
+            "Adds newly-available library tracks to each Jellyfin playlist imported from Deezer or Apple Music, keeping it in sync as the library grows.";
 
         /// <inheritdoc />
         public string Category => "Library";

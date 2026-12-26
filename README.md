@@ -10,8 +10,8 @@ This plugin is an **extensions backend**, not a cache. Earlier versions precompu
 (`/Cadence/Home`), the audiobook library (`/Cadence/Audiobooks`), and m4b chapters; those are gone
 because native Jellyfin 12 queries are now fast enough (0.1–0.9 s cold on a 31k-song library) and
 Jellyfin 12 exposes audiobook chapters natively. The plugin now only provides deployment config
-(`/Cadence/Config`) and server-side extensions Jellyfin lacks: the Lidarr request proxy, Deezer
-playlist import/sync (with Music Grabber fulfillment), generated playlist covers, and the
+(`/Cadence/Config`) and server-side extensions Jellyfin lacks: the Lidarr request proxy, Deezer and
+Apple Music playlist import/sync (with Music Grabber fulfillment), generated playlist covers, and the
 Storyteller bridge (Whispersync-style audiobook position sync + read-along text).
 `/Cadence/Config` still reports `HomeShelves: false` and `Audiobooks: false` so older Cadence
 clients stay on their native paths.
@@ -33,6 +33,7 @@ client — web and native — already signs in to Jellyfin, so it just asks the 
   - `SignupUrl` — optional sign-up link for the sign-in screen
   - `CastReceiverAppId` — optional Google Cast receiver id
   - `LidarrProxy` — a boolean: whether the server's Lidarr request proxy is available
+  - `AppleMusicImport` — a boolean: whether playlist import also accepts Apple Music links
 - **`GET|POST /Cadence/Lidarr/{path}`** (authenticated) → proxies "request missing music" calls to
   Lidarr, **injecting the Lidarr API key server-side**. The write-capable key is configured in the
   dashboard and never reaches a client. Restricted to a curated allowlist
@@ -50,8 +51,51 @@ Install the plugin, then open **Dashboard → Plugins → CadenceConfig** and se
 | Cast receiver app id | Optional custom Google Cast receiver |
 | Lidarr URL | Lidarr base URL (e.g. `http://localhost:8686`) |
 | Lidarr API key | Lidarr's API key — stays on the server, injected into proxied requests |
+| Apple Music Team ID, Key ID, Private key | Your own credentials; [how to get them](#getting-apple-music-credentials) |
+| Apple Music storefront | Which country's catalog to read (default `us`) |
 
 The Requests feature turns on automatically once both the Lidarr URL and API key are set.
+
+### Getting Apple Music credentials
+
+With these set, users can import Apple Music playlists as well as Deezer ones. Deezer's public API needs no key, but is reported to be closing in January 2027.
+
+You need a paid [Apple Developer Program](https://developer.apple.com/programs/) membership, signed in
+as the Account Holder or an Admin. An Apple Music subscription is not needed. One key works for all of
+these plugins ([PopularTracks](https://github.com/johnpc/jellyfin-plugin-popular-tracks),
+[CrowdMix](https://github.com/johnpc/jellyfin-plugin-crowdmix),
+[CadenceConfig](https://github.com/johnpc/jellyfin-plugin-cadence-config)), so if you already made one,
+reuse the same values.
+
+1. **Copy your Team ID.** Open [Membership details](https://developer.apple.com/account#MembershipDetailsCard)
+   and copy the 10-character **Team ID**.
+2. **Register a Media ID.** Open [Identifiers](https://developer.apple.com/account/resources/identifiers/list),
+   click **+**, choose **Media IDs** and click **Continue**. Enter any description (e.g. `Jellyfin`) and an
+   identifier such as `media.com.example.jellyfin`. Turn on **MusicKit**, then click **Continue** and
+   **Register**.
+3. **Create the key.** Open [Keys](https://developer.apple.com/account/resources/authkeys/list), click **+**
+   and enter a name. Tick **Media Services** (if you have several Media IDs, click **Configure** and pick
+   the one from step 2). Click **Continue**, then **Confirm**.
+4. **Copy the Key ID and download the key.** The 10-character **Key ID** is shown under the key's name.
+   Click **Download** to save the `.p8` file. Apple only lets you download it once, so keep a copy
+   somewhere safe.
+5. **Fill in the plugin settings.** In Jellyfin, open **Dashboard → Plugins → CadenceConfig** and enter:
+
+   | Field | Value |
+   |---|---|
+   | Team ID | From step 1 |
+   | Key ID | From step 4 |
+   | Private key | Everything in the `.p8` file, including the `BEGIN` and `END` lines (open it in a text editor) |
+   | Storefront | The two letters after `music.apple.com/` in your country's Apple Music links, e.g. `us` or `gb` |
+
+6. **Save.** The change applies right away, with no restart.
+
+If it doesn't work, search the Jellyfin log for `Apple Music`. "private key could not be read" means the
+`.p8` text is incomplete; status `401` means the Team ID, Key ID and key don't belong together.
+
+The key stays on your Jellyfin server, where it signs short-lived tokens. Apple's own instructions:
+[media identifier](https://developer.apple.com/help/account/configure-app-capabilities/create-a-media-identifier-and-private-key/),
+[private key](https://developer.apple.com/help/account/keys/create-a-private-key/).
 
 ## Security
 
@@ -60,6 +104,8 @@ The Requests feature turns on automatically once both the Lidarr URL and API key
   the Jellyfin server process only.
 - The Lidarr proxy is **allowlisted** — only the read/add paths the request feature needs are
   reachable; DELETE/PUT and non-allowlisted resources (`command`, `config`, `system`, …) are refused.
+- The **Apple Music private key is never sent to a client** either; clients only see the
+  `AppleMusicImport` boolean.
 - Both endpoints require an authenticated Jellyfin user (`[Authorize]`).
 - `MarlinUrl` is a non-secret (marlin's `/search` is unauthenticated by design), so it is safe to
   hand to any authenticated client.

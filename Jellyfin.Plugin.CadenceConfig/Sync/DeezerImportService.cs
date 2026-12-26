@@ -20,14 +20,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
 {
     /// <summary>
     /// The shared engine behind the one-shot Deezer import and the scheduled re-sync: read a public
-    /// Deezer playlist, match against the user's library, create/top-up the Jellyfin playlist, cover
+    /// Deezer or Apple Music playlist, match against the user's library, create/top-up the Jellyfin playlist, cover
     /// it, and grab the missing tracks. Set math is the pure <see cref="PlaylistSync"/>/
     /// <see cref="DeezerMatcher"/>; this is the live-Jellyfin plumbing, so it's excluded from coverage.
     /// </summary>
     [ExcludeFromCodeCoverage]
     public sealed class DeezerImportService
     {
-        private readonly DeezerClient _deezer;
+        private readonly PlaylistSource _source;
         private readonly ILibraryManager _libraryManager;
         private readonly IPlaylistManager _playlistManager;
         private readonly GrabFulfillmentService _grabFulfillment;
@@ -37,21 +37,21 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
         /// <summary>
         /// Initializes a new instance of the <see cref="DeezerImportService"/> class.
         /// </summary>
-        /// <param name="deezer">The Deezer API client.</param>
+        /// <param name="source">Reads the Deezer or Apple Music playlist.</param>
         /// <param name="libraryManager">Jellyfin library manager (to index audio items).</param>
         /// <param name="playlistManager">Jellyfin playlist manager (to create/read/fill playlists).</param>
         /// <param name="grabFulfillment">Fetches missing tracks via Music Grabber + tags them.</param>
         /// <param name="coverService">Generates the imported playlist's cover.</param>
         /// <param name="logger">The logger.</param>
         public DeezerImportService(
-            DeezerClient deezer,
+            PlaylistSource source,
             ILibraryManager libraryManager,
             IPlaylistManager playlistManager,
             GrabFulfillmentService grabFulfillment,
             PlaylistCoverService coverService,
             ILogger<DeezerImportService> logger)
         {
-            _deezer = deezer;
+            _source = source;
             _libraryManager = libraryManager;
             _playlistManager = playlistManager;
             _grabFulfillment = grabFulfillment;
@@ -64,19 +64,19 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
         /// additively adds newly-owned tracks, and records a subscription so the task keeps it fresh.
         /// </summary>
         /// <param name="userId">The owning user id.</param>
-        /// <param name="url">A Deezer playlist URL or bare id.</param>
+        /// <param name="url">A Deezer or Apple Music playlist URL or bare id.</param>
         /// <param name="isPublic">When true, mark the playlist public so it appears in the shared/community view.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The import result, or null when the Deezer playlist could not be read.</returns>
         public async Task<DeezerImportResult?> ImportAsync(Guid userId, string? url, bool isPublic, CancellationToken cancellationToken)
         {
-            var imported = await _deezer.FetchPlaylistAsync(url, cancellationToken).ConfigureAwait(false);
+            var imported = await _source.FetchPlaylistAsync(url, cancellationToken).ConfigureAwait(false);
             if (imported == null)
             {
                 return null;
             }
 
-            var deezerId = DeezerPlaylistUrl.ParseId(url) ?? string.Empty;
+            var deezerId = PlaylistSource.ParseId(url) ?? string.Empty;
             var match = DeezerMatcher.Match(imported.Tracks, BuildLibraryIndex(userId));
 
             var existing = DeezerSubscriptionStore.Find(userId, deezerId);
@@ -118,7 +118,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
         /// <returns>Tracks newly added, plus missing tracks new to the Deezer list (batched by the caller).</returns>
         public async Task<SyncOutcome> SyncSubscriptionAsync(DeezerSubscription subscription, CancellationToken cancellationToken)
         {
-            var imported = await _deezer.FetchPlaylistAsync(subscription.DeezerPlaylistId, cancellationToken).ConfigureAwait(false);
+            var imported = await _source.FetchPlaylistAsync(subscription.DeezerPlaylistId, cancellationToken).ConfigureAwait(false);
             if (imported == null)
             {
                 _logger.LogWarning("Deezer subscription {Id} unavailable this run; skipping.", subscription.DeezerPlaylistId);
@@ -168,7 +168,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
                 return null;
             }
 
-            var imported = await _deezer.FetchPlaylistAsync(sub.DeezerPlaylistId, cancellationToken).ConfigureAwait(false);
+            var imported = await _source.FetchPlaylistAsync(sub.DeezerPlaylistId, cancellationToken).ConfigureAwait(false);
             if (imported == null)
             {
                 // Deezer unreachable — return the last-known persisted list rather than nothing.

@@ -73,6 +73,22 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
+        public void AppleMusicImport_FollowsTheCredentials_AndNeverCarriesThem()
+        {
+            CadenceConfigResult.FromConfiguration(new PluginConfiguration()).AppleMusicImport.Should().BeFalse();
+
+            var result = CadenceConfigResult.FromConfiguration(new PluginConfiguration
+            {
+                AppleMusicTeamId = "team-secret",
+                AppleMusicKeyId = "key-secret",
+                AppleMusicPrivateKey = "p8-secret",
+            });
+
+            result.AppleMusicImport.Should().BeTrue();
+            JsonSerializer.Serialize(result).Should().NotContain("secret");
+        }
+
+        [Fact]
         public void FromConfiguration_ReportsRetiredHomeAndAudiobooksEndpointsOff()
         {
             // GET /Cadence/Home and GET /Cadence/Audiobooks were removed. Clients in the wild only
