@@ -137,11 +137,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         private static partial Regex VolumeTail();
 
         // A blurb tail: "A Novel" / "An Ana and Din Mystery" (opens with a/an, ENDS in a genre word); "Mistborn, Book 1" /
-        // "Book Three of the Stormlight Archive" (an edition word followed by a number); or nothing but edition words
-        // ("Unabridged", "Deluxe Edition"). NOT "A Hat Full of Sky", "The Book of Dust", "A Game of Thrones" — those are books.
+        // "Book Three of the Stormlight Archive" / "Being the Second Part of The Lord of the Rings" (an edition word with
+        // its number, either order, or Tolkien's "Being …"); or nothing but edition words ("Unabridged", "Deluxe Edition"). NOT "A Hat Full of Sky", "The Book of Dust", "A Game of Thrones" — those are books.
         [GeneratedRegex(
             @"^(a|an)\b.*\b(novel|novella|mystery|mysteries|thriller|memoir|story|stories|tale|tales)\s*$"
             + @"|\b(book|books|vol|volume|part|no)\.?\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third|i{1,3}|iv|vi{0,3}|ix|x)\b"
+            + @"|\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+(part|book|volume)\b|^being\b"
             + @"|^(?:(?:the|a|an|unabridged|abridged|edition|deluxe|collection|collectors?|anniversary|special|complete|illustrated|annotated|revised|expanded|\d+(?:st|nd|rd|th))\s*)+$",
             RegexOptions.IgnoreCase)]
         private static partial Regex Blurb();

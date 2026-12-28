@@ -226,5 +226,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             ScoreMatcher.IsFragment(library, candidate).Should().Be(expected);
         }
+
+        [Fact]
+        public void Pick_TolkienSubtitle_TakesTheBookByItsHead()
+        {
+            var hits = new[] { Hit("The Lord of the Rings", "J.R.R. Tolkien", 4.5, 20000), Hit("The Two Towers", "J.R.R. Tolkien", 4.4, 8000) };
+
+            ScoreMatcher.Pick("The Two Towers: Being the Second Part of The Lord of the Rings", "J.R.R. Tolkien", hits)!.Title.Should().Be("The Two Towers");
+            ScoreMatcher.Pick("The Two Towers: Being the Second Part of The Lord of the Rings", "J.R.R. Tolkien", hits.Take(1)).Should().BeNull("the trilogy page is not the book");
+        }
     }
 }

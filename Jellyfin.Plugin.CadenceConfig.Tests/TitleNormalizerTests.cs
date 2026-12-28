@@ -44,6 +44,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [InlineData("Beloved: A Novel", true)]
         [InlineData("Dune: Deluxe Edition", true)]
         [InlineData("Dune: Unabridged", true)]
+        [InlineData("The Two Towers: Being the Second Part of The Lord of the Rings", true)]
+        [InlineData("The Fellowship of the Ring: The First Part of The Lord of the Rings", true)]
         [InlineData("A Song of Ice and Fire: A Game of Thrones", false)]
         [InlineData("Discworld: A Hat Full of Sky", false)]
         [InlineData("His Dark Materials: The Book of Dust", false)]
