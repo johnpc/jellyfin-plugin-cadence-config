@@ -112,19 +112,21 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
-        public void Remove_IsIdempotent_AndLeavesOtherUsersAlone()
+        public void Remove_IsIdempotent_AndLeavesOtherUsersAndOtherBooksAlone()
         {
             var (service, repo) = Make();
             var id = service.Add(Alice, Dune, Input()).Bookmark!.Id;
 
-            service.Remove(Bob, id);
-            repo.Stored.Should().ContainSingle();
+            service.Remove(Bob, Dune, id);
+            repo.Stored.Should().ContainSingle("another user cannot delete it");
+            service.Remove(Alice, Guid.NewGuid(), id);
+            repo.Stored.Should().ContainSingle("the route must name the bookmark's own book");
 
-            service.Remove(Alice, id);
+            service.Remove(Alice, Dune, id);
             repo.Stored.Should().BeEmpty();
             var saves = repo.Saves;
 
-            service.Remove(Alice, id);
+            service.Remove(Alice, Dune, id);
             repo.Saves.Should().Be(saves, "removing an absent bookmark writes nothing");
         }
     }

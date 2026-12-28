@@ -57,17 +57,6 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
-        public void ParseId_AcceptsHexAndDashed_RejectsJunkAndEmpty()
-        {
-            var id = Guid.NewGuid();
-            BookBookmarkStore.ParseId(id.ToString("N")).Should().Be(id);
-            BookBookmarkStore.ParseId(id.ToString("D")).Should().Be(id);
-            BookBookmarkStore.ParseId("not-an-id").Should().BeNull();
-            BookBookmarkStore.ParseId(Guid.Empty.ToString("N")).Should().BeNull();
-            BookBookmarkStore.ParseId(null).Should().BeNull();
-        }
-
-        [Fact]
         public void ForBook_ReturnsOnlyThatUsersBookmarksInThatBook_InBookOrder()
         {
             var all = new[] { B(Alice, Dune, 300, 1), B(Bob, Dune, 10, 2), B(Alice, Emma, 5, 3), B(Alice, Dune, 42, 4) };
@@ -119,14 +108,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
-        public void Remove_DropsTheUsersBookmark_LeavesSomeoneElsesWithTheSameId()
+        public void Remove_DropsTheUsersBookmarkInThatBook_LeavesSomeoneElsesAndOtherBooks()
         {
             var mine = B(Alice, Dune, 10);
             var theirs = B(Bob, Dune, 10);
 
-            BookBookmarkStore.Remove(new[] { mine, theirs }, Alice, mine.Id).Should().Equal(theirs);
-            BookBookmarkStore.Remove(new[] { mine, theirs }, Alice, theirs.Id).Should().Equal(mine, theirs);
-            BookBookmarkStore.Remove(null, Alice, mine.Id).Should().BeEmpty();
+            BookBookmarkStore.Remove(new[] { mine, theirs }, Alice, Dune, mine.Id).Should().Equal(theirs);
+            BookBookmarkStore.Remove(new[] { mine, theirs }, Alice, Dune, theirs.Id).Should().Equal(mine, theirs);
+            BookBookmarkStore.Remove(new[] { mine, theirs }, Alice, Emma, mine.Id).Should().Equal(mine, theirs);
+            BookBookmarkStore.Remove(null, Alice, Dune, mine.Id).Should().BeEmpty();
         }
     }
 }

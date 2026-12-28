@@ -49,7 +49,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
                 return Forbid();
             }
 
-            var item = BookBookmarkStore.ParseId(itemId);
+            var item = ItemIds.Parse(itemId);
             if (item == null)
             {
                 return BadRequest(BadItem);
@@ -76,7 +76,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
                 return Forbid();
             }
 
-            var item = BookBookmarkStore.ParseId(itemId);
+            var item = ItemIds.Parse(itemId);
             if (item == null)
             {
                 return BadRequest(BadItem);
@@ -118,8 +118,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
                 return Forbid();
             }
 
-            var item = BookBookmarkStore.ParseId(itemId);
-            var bookmark = BookBookmarkStore.ParseId(id);
+            var item = ItemIds.Parse(itemId);
+            var bookmark = ItemIds.Parse(id);
             if (item == null || bookmark == null)
             {
                 return BadRequest("itemId and id must be ids.");
@@ -149,13 +149,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
                 return Forbid();
             }
 
-            var bookmark = BookBookmarkStore.ParseId(id);
-            if (BookBookmarkStore.ParseId(itemId) == null || bookmark == null)
+            var item = ItemIds.Parse(itemId);
+            var bookmark = ItemIds.Parse(id);
+            if (item == null || bookmark == null)
             {
                 return BadRequest("itemId and id must be ids.");
             }
 
-            _bookmarks.Remove(caller.Value, bookmark.Value);
+            _bookmarks.Remove(caller.Value, item.Value, bookmark.Value);
             return NoContent();
         }
 

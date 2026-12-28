@@ -1,4 +1,5 @@
 using System;
+using Jellyfin.Plugin.CadenceConfig.Api;
 
 namespace Jellyfin.Plugin.CadenceConfig.Bookmarks
 {
@@ -98,15 +99,16 @@ namespace Jellyfin.Plugin.CadenceConfig.Bookmarks
             }
         }
 
-        /// <summary>Removes one of the caller's bookmarks. Idempotent; someone else's bookmark is left alone.</summary>
+        /// <summary>Removes one of the caller's bookmarks in a book. Idempotent; someone else's bookmark, or one in another book, is left alone.</summary>
         /// <param name="userId">The caller.</param>
+        /// <param name="itemId">The book.</param>
         /// <param name="id">The bookmark.</param>
-        public void Remove(Guid userId, Guid id)
+        public void Remove(Guid userId, Guid itemId, Guid id)
         {
             lock (_gate)
             {
                 var before = _repository.Load();
-                var after = BookBookmarkStore.Remove(before, userId, id);
+                var after = BookBookmarkStore.Remove(before, userId, itemId, id);
                 if (after.Length != before.Length)
                 {
                     _repository.Save(after);
@@ -116,7 +118,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Bookmarks
 
         private static AddBookmarkOutcome Validate(NewBookmark input, out Guid part)
         {
-            part = BookBookmarkStore.ParseId(input.PartId) ?? Guid.Empty;
+            part = ItemIds.Parse(input.PartId) ?? Guid.Empty;
             if (part == Guid.Empty)
             {
                 return AddBookmarkOutcome.InvalidPart;

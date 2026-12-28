@@ -41,14 +41,6 @@ namespace Jellyfin.Plugin.CadenceConfig.Bookmarks
             return string.IsNullOrEmpty(trimmed) ? null : trimmed;
         }
 
-        /// <summary>Parses an id as sent on the wire (32-hex or dashed); null for anything else, including the empty GUID.</summary>
-        /// <param name="raw">The id as sent.</param>
-        /// <returns>The id, or null.</returns>
-        public static Guid? ParseId(string? raw)
-        {
-            return Guid.TryParse(raw, out var id) && id != Guid.Empty ? id : null;
-        }
-
         /// <summary>One user's bookmarks in one book, in book order (earliest moment first).</summary>
         /// <param name="all">Every stored bookmark.</param>
         /// <param name="userId">The user.</param>
@@ -96,15 +88,16 @@ namespace Jellyfin.Plugin.CadenceConfig.Bookmarks
                 .ToArray();
         }
 
-        /// <summary>The list without one of a user's bookmarks. A no-op when absent (or someone else's).</summary>
+        /// <summary>The list without one of a user's bookmarks in one book. A no-op when absent, someone else's, or in another book.</summary>
         /// <param name="all">Every stored bookmark.</param>
         /// <param name="userId">The user.</param>
+        /// <param name="itemId">The book.</param>
         /// <param name="id">The bookmark.</param>
         /// <returns>A new array.</returns>
-        public static BookBookmark[] Remove(IEnumerable<BookBookmark>? all, Guid userId, Guid id)
+        public static BookBookmark[] Remove(IEnumerable<BookBookmark>? all, Guid userId, Guid itemId, Guid id)
         {
             return (all ?? Array.Empty<BookBookmark>())
-                .Where(b => !(b.Id == id && b.UserId == userId))
+                .Where(b => !(b.Id == id && b.UserId == userId && b.ItemId == itemId))
                 .ToArray();
         }
 
