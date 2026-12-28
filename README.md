@@ -33,6 +33,7 @@ client — web and native — already signs in to Jellyfin, so it just asks the 
   - `SignupUrl` — optional sign-up link for the sign-in screen
   - `CastReceiverAppId` — optional Google Cast receiver id
   - `LidarrProxy` — a boolean: whether the server's Lidarr request proxy is available
+  - `BookRatings` — always `true`: the per-user book rating endpoints below are available
   - `AppleMusicImport` — a boolean: whether playlist import also accepts Apple Music links
 - **`GET|POST /Cadence/Lidarr/{path}`** (authenticated) → proxies "request missing music" calls to
   Lidarr, **injecting the Lidarr API key server-side**. The write-capable key is configured in the
@@ -110,6 +111,24 @@ The key stays on your Jellyfin server, where it signs short-lived tokens. Apple'
 - Both endpoints require an authenticated Jellyfin user (`[Authorize]`).
 - `MarlinUrl` is a non-secret (marlin's `/search` is unauthenticated by design), so it is safe to
   hand to any authenticated client.
+
+## Book ratings (per user, stored on your server)
+
+Cadence lets a listener rate an audiobook 1–5 stars. Jellyfin has no per-user numeric rating of
+its own (only a thumbs up/down), so the plugin stores them: one JSON file under the server's data
+directory (`data/cadence-config/book-ratings.json`), one record per (user, book). Nothing to
+configure — `GET /Cadence/Config` advertises `BookRatings: true` as soon as the plugin is installed,
+and the client shows its star controls only then.
+
+Every endpoint is caller-scoped: the user comes from the verified token and there is no `userId`
+parameter, so a user can only ever read or write their own ratings. The book is identified by its
+first part's item id (the id Cadence uses for the whole book).
+
+| Endpoint | What it does |
+|----------|--------------|
+| `GET /Cadence/Books/Ratings` | `{ Ratings: [{ ItemId, Rating, RatedAt }] }` — everything the caller has rated, most recent first |
+| `PUT /Cadence/Books/{itemId}/Rating` | Body `{ Rating }`, a whole number 1–5 → the stored record. 400 for any other value, or a malformed item id |
+| `DELETE /Cadence/Books/{itemId}/Rating` | Clears the caller's rating → 204, also when nothing was rated. 400 for a malformed item id |
 
 ## Storyteller: Whispersync position sync + read-along
 

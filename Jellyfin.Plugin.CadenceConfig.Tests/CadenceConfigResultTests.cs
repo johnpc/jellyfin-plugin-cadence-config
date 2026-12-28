@@ -164,5 +164,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             result.Storyteller.Should().BeTrue();
             JsonSerializer.Serialize(result).Should().NotContain("secret-token").And.NotContain("john");
         }
+
+        [Fact]
+        public void BookRatings_IsAlwaysAdvertised_NoConfigNeeded()
+        {
+            var result = CadenceConfigResult.FromConfiguration(new PluginConfiguration());
+
+            result.BookRatings.Should().BeTrue();
+            JsonSerializer.Serialize(result).Should().Contain("\"BookRatings\":true");
+        }
     }
 }

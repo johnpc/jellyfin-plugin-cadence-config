@@ -78,6 +78,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Config
         public bool Storyteller { get; set; }
 
         /// <summary>
+        /// Gets a value indicating whether per-user book ratings (<c>/Cadence/Books/*</c>) are
+        /// available. ALWAYS true: the plugin serving this response is the ratings' host and they
+        /// need no configuration. Clients hide every rating control when this is absent or false.
+        /// </summary>
+        public bool BookRatings => true;
+
+        /// <summary>
         /// Builds the client-facing config from the plugin configuration, deliberately omitting every
         /// API key and only surfacing a boolean for whether the Lidarr proxy is usable.
         /// </summary>
