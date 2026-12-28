@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Http;
 using Jellyfin.Plugin.CadenceConfig.AppleMusic;
+using Jellyfin.Plugin.CadenceConfig.Bookmarks;
 using Jellyfin.Plugin.CadenceConfig.Covers;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
 using Jellyfin.Plugin.CadenceConfig.Grab;
@@ -95,6 +96,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
                 },
                 () => DateTimeOffset.UtcNow));
             serviceCollection.AddSingleton<ScoreRefreshService>();
+
+            // Per-user audiobook bookmarks: the same shape as ratings, their own file.
+            serviceCollection.AddSingleton<IBookBookmarkRepository>(sp => new JsonBookBookmarkRepository(
+                System.IO.Path.Combine(sp.GetRequiredService<IApplicationPaths>().DataPath, "cadence-config", "book-bookmarks.json"),
+                sp.GetRequiredService<ILogger<JsonBookBookmarkRepository>>()));
+            serviceCollection.AddSingleton(sp => new BookBookmarksService(
+                sp.GetRequiredService<IBookBookmarkRepository>(),
+                () => DateTimeOffset.UtcNow,
+                Guid.NewGuid));
         }
     }
 }

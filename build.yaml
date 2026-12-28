@@ -19,6 +19,8 @@ owner: "johnpc"
 artifacts:
   - "Jellyfin.Plugin.CadenceConfig.dll"
 changelog: >
-  Book ratings: signed-in users rate audiobooks 1–5 stars from Cadence; the plugin stores them per
-  user in data/cadence-config/book-ratings.json (never plugin configuration) and serves them from
-  caller-scoped endpoints under /Cadence/Books. /Cadence/Config advertises "BookRatings".
+  Bookmarks: a Cadence listener marks a moment inside an audiobook with one tap and may add a note;
+  the plugin stores them per user in data/cadence-config/book-bookmarks.json (never plugin
+  configuration) behind caller-scoped endpoints under /Cadence/Books/{itemId}/Bookmarks.
+  /Cadence/Config advertises "BookBookmarks". Also: per-user 1–5 star book ratings (/Cadence/Books,
+  "BookRatings").
