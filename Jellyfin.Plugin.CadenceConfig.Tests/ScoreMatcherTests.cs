@@ -92,5 +92,26 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             ScoreMatcher.TitleScore(new[] { "beloved" }, "   ").Should().Be(0);
         }
+
+        [Theory]
+        [InlineData("Summary and Analysis of Project Hail Mary by Andy Weir", "project hail mary", "weir", true)]
+        [InlineData("Toni Morrison's Beloved", "beloved", "morrison", true)]
+        [InlineData("Study Guide to All Quiet on the Western Front", "all quiet on the western front", "remarque", true)]
+        [InlineData("Project Hail Mary", "project hail mary", "weir", false)]
+        [InlineData("A Summary of Our Days", "summary of our days", "x", false)]
+        [InlineData("Beloved", "beloved", "", false)]
+        public void IsDerivative_FlagsCommentaryTitles(string candidate, string libraryKey, string surname, bool expected)
+        {
+            ScoreMatcher.IsDerivative(libraryKey, surname, candidate).Should().Be(expected);
+        }
+
+        [Fact]
+        public void Pick_RefusesACommentaryEvenWhenTheTitleWouldPrefixMatch()
+        {
+            // "Beloved" vs "Beloved: A Study Guide" by someone citing Morrison as an author.
+            var hits = new[] { new ScoreCandidate("Beloved: A Study Guide", new[] { "Toni Morrison", "Some Editor" }, 4.9, 50, "u") };
+
+            ScoreMatcher.Pick("Beloved", "Toni Morrison", hits).Should().BeNull();
+        }
     }
 }

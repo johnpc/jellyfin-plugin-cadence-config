@@ -10,7 +10,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
     /// Asks the providers, in order, for one book and returns the verdict: the first provider with a
     /// confident, rated match wins; when every configured provider misses the book is unmatched; a
     /// provider failure (network, 429) is an error unless a later provider still matches. Each provider
-    /// has its own throttle. No Jellyfin here — the refresh service feeds it titles.
+    /// is asked by title alone first — appending the author makes catalogue search rank commentary that
+    /// NAMES the author ("Toni Morrison's Beloved") above the book — and by title + author only when the
+    /// first page had no confident match. Each provider has its own throttle. No Jellyfin here.
     /// </summary>
     public sealed class ScoreResolver
     {
@@ -38,12 +40,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             var failed = false;
             foreach (var (provider, throttle) in _providers.Where(p => p.Provider.IsConfigured))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                await throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    var hits = await provider.SearchAsync(title, author, cancellationToken).ConfigureAwait(false);
-                    var match = ScoreMatcher.Pick(title, author, hits);
+                    var match = await MatchAsync(provider, throttle, title, author, cancellationToken).ConfigureAwait(false);
                     if (match != null)
                     {
                         return Verdict(bookKey, partIds, title, author, MatchState.Matched, provider.Source, match);
@@ -60,6 +59,25 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             }
 
             return Verdict(bookKey, partIds, title, author, failed ? MatchState.Error : MatchState.Unmatched, null, null);
+        }
+
+        /// <summary>One provider's best confident hit: the title-only page, then the title + author page.</summary>
+        private static async Task<ScoreCandidate?> MatchAsync(IScoreProvider provider, ScoreThrottle throttle, string title, string author, CancellationToken cancellationToken)
+        {
+            var queries = string.IsNullOrWhiteSpace(author) ? new[] { string.Empty } : new[] { string.Empty, author };
+            foreach (var query in queries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
+                var hits = await provider.SearchAsync(title, query, cancellationToken).ConfigureAwait(false);
+                var match = ScoreMatcher.Pick(title, author, hits);
+                if (match != null)
+                {
+                    return match;
+                }
+            }
+
+            return null;
         }
 
         private BookScore Verdict(string bookKey, IReadOnlyList<string> partIds, string title, string author, MatchState state, ScoreSource? source, ScoreCandidate? match)

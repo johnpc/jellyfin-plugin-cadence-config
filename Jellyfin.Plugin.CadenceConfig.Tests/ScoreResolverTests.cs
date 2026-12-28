@@ -49,6 +49,31 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
+        public async Task AsksByTitleFirst_ThenTitleAndAuthor_ThenGivesUpOnTheProvider()
+        {
+            var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = Array.Empty<ScoreCandidate>(), HitsWithAuthor = new[] { Hit("Beloved", "Toni Morrison", 3) } };
+
+            var verdict = await Resolve(hardcover);
+
+            verdict.State.Should().Be(MatchState.Matched);
+            hardcover.Queries.Should().Equal(string.Empty, "Toni Morrison");
+
+            var miss = new FakeProvider(ScoreSource.Hardcover);
+            (await Resolve(miss)).State.Should().Be(MatchState.Unmatched);
+            miss.Queries.Should().Equal(string.Empty, "Toni Morrison");
+        }
+
+        [Fact]
+        public async Task StopsAtTheTitleOnlyPageWhenItMatches()
+        {
+            var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = new[] { Hit("Beloved", "Toni Morrison") } };
+
+            await Resolve(hardcover);
+
+            hardcover.Queries.Should().Equal(string.Empty);
+        }
+
+        [Fact]
         public async Task FallsBackWhenTheFirstProviderHasNoConfidentMatch()
         {
             var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = new[] { Hit("Beloved", "Someone Else") } };
@@ -123,10 +148,21 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
 
             public bool IsConfigured => Configured;
 
+            public List<string> Queries { get; } = new();
+
+            /// <summary>Hits served only to the title + author query (null = same hits for both).</summary>
+            public IReadOnlyList<ScoreCandidate>? HitsWithAuthor { get; init; }
+
             public Task<IReadOnlyList<ScoreCandidate>> SearchAsync(string title, string author, CancellationToken cancellationToken)
             {
                 Calls++;
-                return Failure != null ? Task.FromException<IReadOnlyList<ScoreCandidate>>(Failure) : Task.FromResult(Hits);
+                Queries.Add(author);
+                if (Failure != null)
+                {
+                    return Task.FromException<IReadOnlyList<ScoreCandidate>>(Failure);
+                }
+
+                return Task.FromResult(author.Length > 0 && HitsWithAuthor != null ? HitsWithAuthor : Hits);
             }
         }
     }
