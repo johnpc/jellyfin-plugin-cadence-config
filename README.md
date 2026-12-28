@@ -209,7 +209,7 @@ aligned audio's total length differs from the Jellyfin book's by more than 3 s t
 ## Community book scores
 
 Each audiobook on the Cadence Books list can show its average reader rating — "★ 4.3 · 12k" on the
-row, "★ 4.32 · 12,345 ratings on Hardcover" on the book's page. Goodreads has had no public API since
+row, "★ 4.3 · 12,345 ratings on Hardcover" on the book's page. Goodreads has had no public API since
 2020, so the scores come from catalogues that do have one:
 
 1. **[Hardcover](https://hardcover.app)** when the admin has pasted a Hardcover API token into the

@@ -1,15 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Jellyfin.Plugin.CadenceConfig.Scores
 {
     /// <summary>
     /// Picks the one provider hit that IS the library's book, or nothing. Conservative on purpose: a
     /// wrong score on a book is worse than no score. A hit matches when its normalised title equals the
-    /// library title (1.0), or equals the title's tail (0.9, "Series: Book") or — only when the tail is a blurb
-    /// such as "A Novel" / "An Ana and Din Mystery" — its head (0.85), or is the hit's own head before a real
-    /// subtitle separator ("All Quiet on the Western Front: A Novel", 0.8). A head or tail counts only when it is substantial (two words or six
+    /// library title (1.0); or equals the title's tail when that tail is a book, not a blurb (0.9, "Series: Book");
+    /// or — only when the tail IS a blurb such as "A Novel" / "Mistborn, Book 1" — its head (0.85); or is the
+    /// swapped shape "Series: Title" of a library "Title: Series, Book N" (0.85); or is the hit's own head before a
+    /// real subtitle separator ("All Quiet on the Western Front: A Novel", 0.8). Split editions ("(3 of 3)",
+    /// ", Part 2") are refused. A head or tail counts only when it is substantial (two words or six
     /// letters), so "Dune: House Atreides" never inherits Frank Herbert's "Dune", and a series page never
     /// scores one of its books. The author surname must agree (without a library
     /// author only the whole title will do), the hit needs at least <see cref="MinCount"/> ratings, and hits
@@ -25,7 +28,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         private const double Exact = 1.0;
         private const double TailExact = 0.9;
         private const double HeadExact = 0.85;
+        private const double Swapped = 0.85;
         private const double Prefix = 0.8;
+
+        // "The Final Empire (3 of 3)", "Dune, Part 2", "…, Disc 4": a split or fragment edition, not the book.
+        private static readonly Regex Fragment = new(@"\(\s*\d+\s+of\s+\d+\s*\)|,\s*(part|vol\.?|volume|disc)\s*\d+\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         private static readonly string[] DerivativeMarkers =
         {
@@ -47,7 +54,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             foreach (var candidate in candidates)
             {
                 var score = TitleScore(keys, candidate.Title);
-                if (score < Prefix || !Rated(candidate) || !AuthorAgrees(surname, candidate, score) || IsDerivative(keys.Full, surname, candidate.Title))
+                if (score < Prefix || !Rated(candidate) || !AuthorAgrees(surname, candidate, score) || IsDerivative(keys.Full, surname, candidate.Title) || IsFragment(title, candidate.Title))
                 {
                     continue;
                 }
@@ -79,7 +86,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 return Exact;
             }
 
-            if (keys.Tail.Length > 0 && key == keys.Tail && IsSubstantial(keys.Tail))
+            // "Series: Book" — the tail is the book; but when the tail is a blurb ("…: Mistborn, Book 1", "…: A Novel")
+            // it names the series or the format, and a hit equal to it is the series page or a bundle, never the book.
+            if (keys.Tail.Length > 0 && key == keys.Tail && !keys.TailDescribes && IsSubstantial(keys.Tail))
             {
                 return TailExact;
             }
@@ -89,6 +98,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             if (keys.Head.Length > 0 && key == keys.Head && keys.TailDescribes && IsSubstantial(keys.Head))
             {
                 return HeadExact;
+            }
+
+            // Swapped order: library "The Final Empire: Mistborn, Book 1" vs catalogue "Mistborn: The Final Empire".
+            if (keys.Head.Length > 0 && keys.Tail.Length > 0 && IsSubstantial(keys.Head)
+                && TitleNormalizer.CandidateTail(candidateTitle) == keys.Head && TitleNormalizer.CandidateHead(candidateTitle) == keys.Tail)
+            {
+                return Swapped;
             }
 
             // Only a LONGER hit may match by prefix, and only when the library title is the hit's OWN head before a
@@ -129,6 +145,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 && (padded.Contains($" {surname} ", StringComparison.Ordinal) || padded.Contains($" {surname}s ", StringComparison.Ordinal))
                 && !libraryPadded.Contains($" {surname} ", StringComparison.Ordinal);
         }
+
+        /// <summary>True when the hit is a split or fragment edition ("(3 of 3)", ", Part 2", ", Disc 4") and the library title is not.</summary>
+        /// <param name="libraryTitle">The raw library title.</param>
+        /// <param name="candidateTitle">The hit's raw title.</param>
+        /// <returns>True to refuse the hit.</returns>
+        public static bool IsFragment(string libraryTitle, string candidateTitle) =>
+            Fragment.IsMatch(candidateTitle) && !Fragment.IsMatch(libraryTitle);
 
         private static bool Rated(ScoreCandidate c) => c.Rating is > 0 && c.Count >= MinCount;
 

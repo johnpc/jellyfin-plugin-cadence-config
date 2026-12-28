@@ -54,6 +54,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                     Book("Missing B", MatchState.Unmatched, null),
                     Book("missing a", MatchState.Unmatched, null),
                     Book("Broken", MatchState.Error, null),
+                    new BookScore { Title = "Also broken", State = MatchState.Error, LastError = "Hardcover: Hardcover returned 401" },
                 },
                 null,
                 running: true,
@@ -62,7 +63,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             status.Matched.Should().Be(2);
             status.FromHardcover.Should().Be(1);
             status.Unmatched.Should().Equal("missing a", "Missing B");
-            status.Errors.Should().Equal("Broken");
+            status.Errors.Should().Equal("Also broken — Hardcover: Hardcover returned 401", "Broken");
             status.Running.Should().BeTrue();
             status.HardcoverConfigured.Should().BeTrue();
             status.LastRun.Should().BeNull();

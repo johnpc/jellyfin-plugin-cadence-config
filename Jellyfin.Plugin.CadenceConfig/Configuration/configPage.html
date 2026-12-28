@@ -260,7 +260,7 @@
                 var text = (status.Running ? 'Refreshing now. ' : '') + 'Last run: ' + when + '. ' + status.Matched + ' book(s) scored'
                     + (status.HardcoverConfigured ? ' (' + status.FromHardcover + ' from Hardcover)' : ' (Open Library only — add a Hardcover token for better coverage)') + '.';
                 if (status.Unmatched && status.Unmatched.length) { text += ' Not found anywhere: ' + status.Unmatched.join('; ') + '.'; }
-                if (status.Errors && status.Errors.length) { text += ' Lookup failed (will retry): ' + status.Errors.length + ' book(s).'; }
+                if (status.Errors && status.Errors.length) { text += ' Lookup failed (will retry): ' + status.Errors.join('; ') + '.'; }
                 el.textContent = text;
                 if (status.Running) { window.setTimeout(loadScoresStatus, 5000); }
             }

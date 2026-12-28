@@ -7,6 +7,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using static Jellyfin.Plugin.CadenceConfig.Scores.JsonFields;
 
 namespace Jellyfin.Plugin.CadenceConfig.Scores
 {
@@ -145,29 +146,6 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
 
             var names = Strings(d, "series_names");
             return names.Count > 0 ? (names[0], null) : (null, null);
-        }
-
-        private static string Str(JsonElement e, string name) =>
-            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? string.Empty : string.Empty;
-
-        private static double? Num(JsonElement e, string name) =>
-            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
-
-        private static List<string> Strings(JsonElement e, string name)
-        {
-            var list = new List<string>();
-            if (e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in v.EnumerateArray())
-                {
-                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } s)
-                    {
-                        list.Add(s);
-                    }
-                }
-            }
-
-            return list;
         }
     }
 }

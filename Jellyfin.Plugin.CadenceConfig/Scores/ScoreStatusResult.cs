@@ -25,7 +25,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         /// <summary>Gets or sets the titles no provider could match, A–Z.</summary>
         public IReadOnlyList<string> Unmatched { get; set; } = Array.Empty<string>();
 
-        /// <summary>Gets or sets the titles whose last lookup failed, A–Z.</summary>
+        /// <summary>Gets or sets the books whose last lookup failed, A–Z, each as "Title — Provider: reason" so a bad token or an outage is visible.</summary>
         public IReadOnlyList<string> Errors { get; set; } = Array.Empty<string>();
 
         /// <summary>Builds the status from the stored verdicts.</summary>
@@ -47,7 +47,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 Matched = books.Count(b => b.State == MatchState.Matched),
                 FromHardcover = books.Count(b => b.State == MatchState.Matched && b.Source == ScoreSource.Hardcover),
                 Unmatched = Titles(books.Where(b => b.State == MatchState.Unmatched)),
-                Errors = Titles(books.Where(b => b.State == MatchState.Error)),
+                Errors = books.Where(b => b.State == MatchState.Error).OrderBy(b => b.Title, StringComparer.OrdinalIgnoreCase)
+                    .Select(b => string.IsNullOrEmpty(b.LastError) ? b.Title : $"{b.Title} — {b.LastError}").ToList(),
             };
         }
     }

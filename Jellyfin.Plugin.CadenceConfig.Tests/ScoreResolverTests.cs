@@ -47,6 +47,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             verdict.Author.Should().Be("Toni Morrison");
             verdict.Url.Should().Be("https://x/Beloved");
             verdict.FetchedAt.Should().Be(Now);
+            verdict.LastError.Should().BeNull();
             openLibrary.Calls.Should().Be(0, "no need to ask the fallback");
         }
 
@@ -112,7 +113,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var failing = new FakeProvider(ScoreSource.Hardcover) { Failure = new ScoreProviderException("boom") };
 
-            (await Resolve(failing, new FakeProvider(ScoreSource.OpenLibrary))).State.Should().Be(MatchState.Error);
+            var error = await Resolve(failing, new FakeProvider(ScoreSource.OpenLibrary));
+            error.State.Should().Be(MatchState.Error);
+            error.LastError.Should().Be("Hardcover: boom", "the dashboard shows why, so a bad token is diagnosable");
             (await Resolve(failing, new FakeProvider(ScoreSource.OpenLibrary) { Hits = new[] { Hit("Beloved", "Toni Morrison") } })).State.Should().Be(MatchState.Matched);
         }
 

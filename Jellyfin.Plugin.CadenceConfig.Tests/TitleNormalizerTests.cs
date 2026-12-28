@@ -30,10 +30,37 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             TitleNormalizer.Keys("A Drop of Corruption: An Ana and Din Mystery (Shadow of the Leviathan, Book 2)")
                 .Should().Be(new TitleKeys("drop of corruption an ana and din mystery", "drop of corruption", "ana and din mystery", TailDescribes: true));
-            TitleNormalizer.Keys("Dune - The Graphic Novel").Should().Be(new TitleKeys("dune the graphic novel", "dune", "graphic novel", TailDescribes: true));
+            TitleNormalizer.Keys("Dune - The Graphic Novel").Should().Be(new TitleKeys("dune the graphic novel", "dune", "graphic novel", TailDescribes: false));
             TitleNormalizer.Keys("The Wheel of Time: The Eye of the World").Should().Be(new TitleKeys("wheel of time the eye of the world", "wheel of time", "eye of the world", TailDescribes: false));
             TitleNormalizer.Keys("Dune: House Atreides").TailDescribes.Should().BeFalse();
             TitleNormalizer.Keys("All Quiet on the Western Front: A Novel").TailDescribes.Should().BeTrue();
+        }
+
+        [Theory]
+        [InlineData("The Final Empire: Mistborn, Book 1", true)]
+        [InlineData("Words of Radiance: The Stormlight Archive, Book 2", true)]
+        [InlineData("Oathbringer: Book Three of the Stormlight Archive", true)]
+        [InlineData("Leviathan Wakes: The Expanse, Book 1", true)]
+        [InlineData("Beloved: A Novel", true)]
+        [InlineData("Dune: Deluxe Edition", true)]
+        [InlineData("Dune: Unabridged", true)]
+        [InlineData("A Song of Ice and Fire: A Game of Thrones", false)]
+        [InlineData("Discworld: A Hat Full of Sky", false)]
+        [InlineData("His Dark Materials: The Book of Dust", false)]
+        [InlineData("The Wheel of Time: The Eye of the World", false)]
+        [InlineData("Dune: House Atreides", false)]
+        public void Keys_TailDescribes_OnlyForBlurbsAndEditions(string title, bool describes)
+        {
+            TitleNormalizer.Keys(title).TailDescribes.Should().Be(describes);
+        }
+
+        [Theory]
+        [InlineData("Mistborn: The Final Empire", "final empire")]
+        [InlineData("Dune - The Graphic Novel", "graphic novel")]
+        [InlineData("Beloved", "")]
+        public void CandidateTail_IsTheHitsPartAfterItsSubtitle(string candidate, string expected)
+        {
+            TitleNormalizer.CandidateTail(candidate).Should().Be(expected);
         }
 
         [Fact]

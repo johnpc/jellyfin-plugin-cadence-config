@@ -418,6 +418,144 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             }
             """;
 
+        /// <summary>search("The Final Empire: Mistborn") — the Audible title shape "Title: Series, Book N": the real book, an
+        /// annotations edition, the trilogy, and two split editions "(2 of 3)" / "(3 of 3)".</summary>
+        private const string FinalEmpire = """
+            {
+              "data": {
+                "search": {
+                  "results": {
+                    "found": 6,
+                    "hits": [
+                      {
+                        "document": {
+                          "title": "Mistborn: The Final Empire",
+                          "author_names": [
+                            "Brandon Sanderson"
+                          ],
+                          "rating": 4.45658544108575,
+                          "ratings_count": 6484,
+                          "slug": "mistborn",
+                          "release_year": 2006,
+                          "series_names": [
+                            "The Mistborn Saga",
+                            "The Cosmere",
+                            "The Mistborn Saga: The Original Trilogy"
+                          ],
+                          "featured_series": {
+                            "position": 1.0,
+                            "series": {
+                              "name": "The Mistborn Saga: The Original Trilogy"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "document": {
+                          "title": "Mistborn: The Final Empire - Annotations",
+                          "author_names": [
+                            "Brandon Sanderson"
+                          ],
+                          "rating": 0.0,
+                          "ratings_count": 0,
+                          "slug": "mistborn-the-final-empire-annotations-the-final-empire-annotations",
+                          "release_year": null,
+                          "series_names": [
+                            "The Mistborn Saga: The Original Trilogy"
+                          ],
+                          "featured_series": {
+                            "position": null,
+                            "series": {
+                              "name": "The Mistborn Saga: The Original Trilogy"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "document": {
+                          "title": "Mistborn Trilogy",
+                          "author_names": [
+                            "Brandon Sanderson"
+                          ],
+                          "rating": 4.574918566775244,
+                          "ratings_count": 307,
+                          "slug": "mistborn-trilogy-2009",
+                          "release_year": 2009,
+                          "series_names": [
+                            "The Mistborn Saga",
+                            "The Mistborn Saga: The Original Trilogy"
+                          ],
+                          "featured_series": {
+                            "position": 1.0,
+                            "series": {
+                              "name": "The Mistborn Saga"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "document": {
+                          "title": "The Final Empire (2 of 3)",
+                          "author_names": [
+                            "Brandon Sanderson"
+                          ],
+                          "rating": 4.125,
+                          "ratings_count": 8,
+                          "slug": "the-final-empire-2-of-3",
+                          "release_year": 2014,
+                          "series_names": [
+                            "The Mistborn Saga"
+                          ],
+                          "featured_series": {
+                            "position": 1.2,
+                            "series": {
+                              "name": "The Mistborn Saga"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "document": {
+                          "title": "The Final Empire (3 of 3)",
+                          "author_names": [
+                            "Brandon Sanderson"
+                          ],
+                          "rating": 4.458333333333333,
+                          "ratings_count": 12,
+                          "slug": "the-final-empire-3-of-3",
+                          "release_year": 2014,
+                          "series_names": [
+                            "The Mistborn Saga"
+                          ],
+                          "featured_series": {
+                            "position": 1.0,
+                            "series": {
+                              "name": "The Mistborn Saga"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+            """;
+
+        [Fact]
+        public void FinalEmpire_AudibleShape_TakesTheRealBook_NotASplitEditionOrTheTrilogy()
+        {
+            var hits = HardcoverProvider.Parse(FinalEmpire);
+            hits.Select(h => h.Title).Should().Contain("The Final Empire (3 of 3)").And.Contain("Mistborn Trilogy");
+
+            var pick = ScoreMatcher.Pick("The Final Empire: Mistborn, Book 1", "Brandon Sanderson", hits);
+
+            pick!.Url.Should().Be("https://hardcover.app/books/mistborn");
+            pick.Count.Should().Be(6484);
+            pick.SeriesName.Should().Be("The Mistborn Saga: The Original Trilogy");
+            pick.SeriesPosition.Should().Be(1.0);
+        }
+
         [Fact]
         public void ProjectHailMary_SkipsTheSummariesAndTakesTheNovel()
         {

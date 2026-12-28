@@ -188,5 +188,43 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
 
             ScoreMatcher.Pick("Beloved", "Toni Morrison", hits).Should().BeNull();
         }
+
+        /// <summary>The standard Audible shape "Title: Series, Book N" — the series page or a bundle equal to the TAIL must never win.</summary>
+        [Fact]
+        public void Pick_AudibleShape_TakesTheBookNotTheSeriesOrBundle()
+        {
+            var finalEmpire = new[] { Hit("Mistborn: The Final Empire", "Brandon Sanderson", 4.46, 6484), Hit("Mistborn", "Brandon Sanderson", 4.92, 12), Hit("The Final Empire (3 of 3)", "Brandon Sanderson", 4.46, 12) };
+            ScoreMatcher.Pick("The Final Empire: Mistborn, Book 1", "Brandon Sanderson", finalEmpire)!.Title.Should().Be("Mistborn: The Final Empire", "swapped order beats the bundle");
+
+            var stormlight = new[] { Hit("The Stormlight Archive", "Brandon Sanderson", 4.7, 900), Hit("Words of Radiance", "Brandon Sanderson", 4.76, 3000) };
+            ScoreMatcher.Pick("Words of Radiance: The Stormlight Archive, Book 2", "Brandon Sanderson", stormlight)!.Title.Should().Be("Words of Radiance");
+            ScoreMatcher.Pick("Words of Radiance: The Stormlight Archive, Book 2", "Brandon Sanderson", stormlight.Take(1)).Should().BeNull("the series page is not the book");
+
+            var expanse = new[] { Hit("The Expanse", "James S. A. Corey", 4.5, 500), Hit("Leviathan Wakes", "James S. A. Corey", 4.2, 2000) };
+            ScoreMatcher.Pick("Leviathan Wakes: The Expanse, Book 1", "James S. A. Corey", expanse)!.Title.Should().Be("Leviathan Wakes");
+        }
+
+        /// <summary>"Series: Book" where the book happens to start with A/An or contain "Book" — the head is still the series.</summary>
+        [Fact]
+        public void Pick_SeriesColonBook_NeverTakesTheSeriesPage()
+        {
+            ScoreMatcher.Pick("A Song of Ice and Fire: A Game of Thrones", "George R. R. Martin", new[] { Hit("A Song of Ice and Fire", "George R. R. Martin", 4.6, 800) }).Should().BeNull();
+            ScoreMatcher.Pick("A Song of Ice and Fire: A Game of Thrones", "George R. R. Martin", new[] { Hit("A Game of Thrones", "George R. R. Martin", 4.4, 9000) })!.Title.Should().Be("A Game of Thrones");
+            ScoreMatcher.Pick("Discworld: A Hat Full of Sky", "Terry Pratchett", new[] { Hit("Discworld", "Terry Pratchett", 4.5, 300) }).Should().BeNull();
+            ScoreMatcher.Pick("His Dark Materials: The Book of Dust", "Philip Pullman", new[] { Hit("His Dark Materials", "Philip Pullman", 4.3, 700) }).Should().BeNull();
+        }
+
+        [Theory]
+        [InlineData("The Final Empire (3 of 3)", "The Final Empire: Mistborn, Book 1", true)]
+        [InlineData("The Final Empire ( 2 of 3 )", "The Final Empire", true)]
+        [InlineData("Dune, Part 2", "Dune", true)]
+        [InlineData("Dune, Disc 4", "Dune", true)]
+        [InlineData("Dune, Vol. 2", "Dune", true)]
+        [InlineData("Dune, Part 2", "Dune, Part 2", false)]
+        [InlineData("Mistborn: The Final Empire", "The Final Empire: Mistborn, Book 1", false)]
+        public void IsFragment_FlagsSplitEditions(string candidate, string library, bool expected)
+        {
+            ScoreMatcher.IsFragment(library, candidate).Should().Be(expected);
+        }
     }
 }

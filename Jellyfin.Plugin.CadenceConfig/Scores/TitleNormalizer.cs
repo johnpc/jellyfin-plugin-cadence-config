@@ -72,6 +72,16 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             return cuts.Count == 0 ? string.Empty : Normalize(candidateTitle[..cuts.Min()]);
         }
 
+        /// <summary>The normalised key of a catalogue title's part AFTER its first ":" / " - " subtitle separator, or empty. With
+        /// <see cref="CandidateHead"/> it recognises the swapped shape "Series: Title" for a library "Title: Series, Book N".</summary>
+        /// <param name="candidateTitle">The hit's raw title.</param>
+        /// <returns>The tail key, or empty.</returns>
+        public static string CandidateTail(string candidateTitle)
+        {
+            var cut = SubtitleCut(candidateTitle);
+            return cut < 0 ? string.Empty : Normalize(candidateTitle[(cut + 1)..].TrimStart('-', ' '));
+        }
+
         /// <summary>The keys a library title may be recognised by: the whole title (<see cref="TitleKeys.Full"/>), and when it has a
         /// ":" / " - " subtitle, the part before it (<see cref="TitleKeys.Head"/>, e.g. the title without its series blurb) and the part
         /// after it (<see cref="TitleKeys.Tail"/>, e.g. the book inside "Series: Book"). <see cref="TitleKeys.TailDescribes"/> says
@@ -126,7 +136,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         [GeneratedRegex(@",\s*(book|vol\.?|volume|part|no\.?)\s*\d+\w*\s*$", RegexOptions.IgnoreCase)]
         private static partial Regex VolumeTail();
 
-        [GeneratedRegex(@"^(a|an)\s|\b(novel|novella|mystery|mysteries|thriller|memoir|story|stories|tale|tales|edition|unabridged|abridged|book|books|volume|vol|series|saga|chronicles|cycle|trilogy|collection)\b", RegexOptions.IgnoreCase)]
+        // A blurb tail: "A Novel" / "An Ana and Din Mystery" (opens with a/an, ENDS in a genre word); "Mistborn, Book 1" /
+        // "Book Three of the Stormlight Archive" (an edition word followed by a number); or nothing but edition words
+        // ("Unabridged", "Deluxe Edition"). NOT "A Hat Full of Sky", "The Book of Dust", "A Game of Thrones" — those are books.
+        [GeneratedRegex(
+            @"^(a|an)\b.*\b(novel|novella|mystery|mysteries|thriller|memoir|story|stories|tale|tales)\s*$"
+            + @"|\b(book|books|vol|volume|part|no)\.?\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third|i{1,3}|iv|vi{0,3}|ix|x)\b"
+            + @"|^(?:(?:the|a|an|unabridged|abridged|edition|deluxe|collection|collectors?|anniversary|special|complete|illustrated|annotated|revised|expanded|\d+(?:st|nd|rd|th))\s*)+$",
+            RegexOptions.IgnoreCase)]
         private static partial Regex Blurb();
 
         [GeneratedRegex(@"(?<=\w)'(?=\w)")]

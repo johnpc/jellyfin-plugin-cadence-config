@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using static Jellyfin.Plugin.CadenceConfig.Scores.JsonFields;
 
 namespace Jellyfin.Plugin.CadenceConfig.Scores
 {
@@ -104,29 +105,6 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             {
                 throw new ScoreProviderException("Open Library request failed", ex);
             }
-        }
-
-        private static string Str(JsonElement e, string name) =>
-            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? string.Empty : string.Empty;
-
-        private static double? Num(JsonElement e, string name) =>
-            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
-
-        private static List<string> Strings(JsonElement e, string name)
-        {
-            var list = new List<string>();
-            if (e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in v.EnumerateArray())
-                {
-                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } s)
-                    {
-                        list.Add(s);
-                    }
-                }
-            }
-
-            return list;
         }
     }
 }

@@ -37,7 +37,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         /// <returns>The verdict, stamped now.</returns>
         public async Task<BookScore> ResolveAsync(string bookKey, IReadOnlyList<string> partIds, string title, string author, CancellationToken cancellationToken)
         {
-            var failed = false;
+            string? lastError = null;
             foreach (var (provider, throttle) in _providers.Where(p => p.Provider.IsConfigured))
             {
                 try
@@ -45,12 +45,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                     var match = await MatchAsync(provider, throttle, title, author, cancellationToken).ConfigureAwait(false);
                     if (match != null)
                     {
-                        return Verdict(bookKey, partIds, title, author, MatchState.Matched, provider.Source, match);
+                        return Verdict(bookKey, partIds, title, author, MatchState.Matched, provider.Source, match, null);
                     }
                 }
                 catch (ScoreProviderException ex)
                 {
-                    failed = true;
+                    lastError = $"{provider.Source}: {ex.Message}";
                     if (ex.RetryAfter != null)
                     {
                         throttle.Penalize(ScoreThrottle.BackoffFor(ex.RetryAfter));
@@ -58,7 +58,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 }
             }
 
-            return Verdict(bookKey, partIds, title, author, failed ? MatchState.Error : MatchState.Unmatched, null, null);
+            return Verdict(bookKey, partIds, title, author, lastError != null ? MatchState.Error : MatchState.Unmatched, null, null, lastError);
         }
 
         /// <summary>One provider's best confident hit: the title-only page, then the title + author page.</summary>
@@ -83,7 +83,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             return null;
         }
 
-        private BookScore Verdict(string bookKey, IReadOnlyList<string> partIds, string title, string author, MatchState state, ScoreSource? source, ScoreCandidate? match)
+        private BookScore Verdict(string bookKey, IReadOnlyList<string> partIds, string title, string author, MatchState state, ScoreSource? source, ScoreCandidate? match, string? lastError)
         {
             return new BookScore
             {
@@ -98,6 +98,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 Url = match?.Url ?? string.Empty,
                 SeriesName = match?.SeriesName,
                 SeriesPosition = match?.SeriesPosition,
+                LastError = lastError,
                 FetchedAt = _clock(),
             };
         }

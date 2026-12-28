@@ -42,6 +42,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         /// <summary>Gets or sets the book's position in that series (decimals allowed), or null.</summary>
         public double? SeriesPosition { get; set; }
 
+        /// <summary>Gets or sets the last provider failure for this book ("Hardcover returned 401"), so a bad token is diagnosable from the dashboard; null when none.</summary>
+        public string? LastError { get; set; }
+
         /// <summary>Gets or sets when this verdict was reached (UTC).</summary>
         public DateTimeOffset FetchedAt { get; set; }
     }
