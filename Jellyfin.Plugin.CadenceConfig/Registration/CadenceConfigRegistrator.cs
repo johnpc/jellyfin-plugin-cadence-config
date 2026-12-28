@@ -5,6 +5,7 @@ using Jellyfin.Plugin.CadenceConfig.AppleMusic;
 using Jellyfin.Plugin.CadenceConfig.Covers;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
 using Jellyfin.Plugin.CadenceConfig.Grab;
+using Jellyfin.Plugin.CadenceConfig.Ratings;
 using Jellyfin.Plugin.CadenceConfig.Storyteller;
 using Jellyfin.Plugin.CadenceConfig.Sync;
 using MediaBrowser.Common.Configuration;
@@ -71,6 +72,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
             serviceCollection.AddSingleton<ReadAlongLibraryService>();
             serviceCollection.AddSingleton<PositionService>();
             serviceCollection.AddSingleton<IHostedService, PositionBridge>();
+
+            // Per-user book ratings: one JSON file under the server's data directory (user data, not
+            // admin config), read-modify-written under the service's lock.
+            serviceCollection.AddSingleton<IBookRatingRepository>(sp => new JsonBookRatingRepository(
+                System.IO.Path.Combine(sp.GetRequiredService<IApplicationPaths>().DataPath, "cadence-config", "book-ratings.json"),
+                sp.GetRequiredService<ILogger<JsonBookRatingRepository>>()));
+            serviceCollection.AddSingleton(sp => new BookRatingsService(
+                sp.GetRequiredService<IBookRatingRepository>(),
+                () => DateTimeOffset.UtcNow));
         }
     }
 }

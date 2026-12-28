@@ -19,7 +19,6 @@ owner: "johnpc"
 artifacts:
   - "Jellyfin.Plugin.CadenceConfig.dll"
 changelog: >
-  Storyteller: admin-managed accounts. The dashboard stores a Storyteller admin login and lists every
-  Jellyfin user; users with no account get one created automatically on first use, or the admin maps
-  them to an existing Storyteller account. No per-user setup in Cadence. Admin-only endpoints under
-  /Cadence/Storyteller/Admin; tokens and generated passwords never leave the server.
+  Book ratings: signed-in users rate audiobooks 1–5 stars from Cadence; the plugin stores them per
+  user in data/cadence-config/book-ratings.json (never plugin configuration) and serves them from
+  caller-scoped endpoints under /Cadence/Books. /Cadence/Config advertises "BookRatings".
