@@ -223,8 +223,9 @@ Jellyfin audiobooks usually carry no ISBN, so books are matched by **title + aut
 only when its normalised title equals the library title; or equals the part AFTER a ":" subtitle
 ("The Wheel of Time: The Eye of the World" → "The Eye of the World"); or — only when the part after the
 colon is a blurb such as "A Novel" / "An Ana and Din Mystery" / "…, Book 2" — equals the part BEFORE it;
-or extends the whole library title by a subtitle only the catalogue carries. Parentheticals
-("(Unabridged)", "(Series, Book 2)") and ", Book N" tails are ignored, as are articles and punctuation.
+or is the hit's own head before a real subtitle separator ("All Quiet on the Western Front: A Novel").
+Parentheticals ("(Unabridged)", "(Series, Book 2)") and ", Book N" tails are dropped from the search query
+and ignored in matching, as are articles and punctuation.
 On top of that the author's surname must appear among the hit's authors, the hit needs at least **5
 ratings**, a hit shorter than the library title never matches by prefix (that is the series page or a
 parent work), a head or tail shorter than six letters never stands alone ("Dune: House Atreides" never
@@ -233,7 +234,9 @@ Weir", "Toni Morrison's Beloved", "Study Guide to …", "Box Set", "Books 1-3", 
 unless the library title says the same. Live Hardcover searches rank exactly such commentary above the
 novels, and appending the author to the query makes it worse, so each provider is asked by title alone
 first and by title + author second. A wrong score is worse than none: an unsure book shows nothing and
-is listed under "Not found anywhere" on the dashboard.
+is listed under "Not found anywhere" on the dashboard. Known limitation: a library title that IS a
+catalogue bundle's title ("Mistborn" → Open Library's three-book ebundle, 12 ratings) cannot be told apart
+by title alone; the dashboard list is the place to spot it.
 
 The **"Refresh community book scores"** scheduled task runs daily (and from the dashboard's
 *Refresh scores now* button). It re-reads a matched book weekly, retries an unmatched one daily and a

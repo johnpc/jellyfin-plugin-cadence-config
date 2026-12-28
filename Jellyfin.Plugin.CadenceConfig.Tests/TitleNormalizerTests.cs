@@ -45,6 +45,29 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Theory]
+        [InlineData("Harry Potter and the Sorcerer's Stone, Book 1", "Harry Potter and the Sorcerer's Stone")]
+        [InlineData("A Drop of Corruption: An Ana and Din Mystery (Shadow of the Leviathan, Book 2)", "A Drop of Corruption: An Ana and Din Mystery")]
+        [InlineData("Oathbringer: Book Three of the Stormlight Archive", "Oathbringer: Book Three of the Stormlight Archive")]
+        [InlineData("  Beloved  ", "Beloved")]
+        [InlineData("(Unabridged)", "(Unabridged)")]
+        public void SearchTitle_DropsParentheticalsAndVolumeTails_ButNeverGoesEmpty(string title, string expected)
+        {
+            TitleNormalizer.SearchTitle(title).Should().Be(expected);
+        }
+
+        [Theory]
+        [InlineData("All Quiet on the Western Front: A Novel", "all quiet on the western front")]
+        [InlineData("The Fellowship of the Ring, Being the First Part of The Lord of the Rings", "fellowship of the ring")]
+        [InlineData("The Eye of the World (The Wheel of Time, Book 1)", "eye of the world")]
+        [InlineData("Dune - The Graphic Novel", "dune")]
+        [InlineData("Harry Potter and the Philosopher's Stone", "")]
+        [InlineData(": odd", "")]
+        public void CandidateHead_IsTheHitsOwnTitleBeforeItsSubtitle(string candidate, string expected)
+        {
+            TitleNormalizer.CandidateHead(candidate).Should().Be(expected);
+        }
+
+        [Theory]
         [InlineData("Erich Maria Remarque", "remarque")]
         [InlineData("Ezra Klein, Derek Thompson", "klein")]
         [InlineData("Sarah J. Maas", "maas")]

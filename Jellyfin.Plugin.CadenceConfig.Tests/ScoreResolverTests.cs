@@ -66,6 +66,19 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
+        public async Task SearchesWithTheCleanedTitle_ButMatchesTheOriginal()
+        {
+            var provider = new FakeProvider(ScoreSource.OpenLibrary) { Hits = new[] { Hit("Harry Potter and the Sorcerer's Stone", "J.K. Rowling", 900) } };
+            var resolver = new ScoreResolver(new[] { With(provider) }, () => Now);
+
+            var verdict = await resolver.ResolveAsync("a", Parts, "Harry Potter and the Sorcerer's Stone, Book 1", "J.K. Rowling", CancellationToken.None);
+
+            verdict.State.Should().Be(MatchState.Matched);
+            verdict.Title.Should().Be("Harry Potter and the Sorcerer's Stone, Book 1", "the stored title is the library's");
+            provider.Titles.Should().Equal("Harry Potter and the Sorcerer's Stone");
+        }
+
+        [Fact]
         public async Task StopsAtTheTitleOnlyPageWhenItMatches()
         {
             var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = new[] { Hit("Beloved", "Toni Morrison") } };
@@ -152,6 +165,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
 
             public List<string> Queries { get; } = new();
 
+            public List<string> Titles { get; } = new();
+
             /// <summary>Hits served only to the title + author query (null = same hits for both).</summary>
             public IReadOnlyList<ScoreCandidate>? HitsWithAuthor { get; init; }
 
@@ -159,6 +174,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             {
                 Calls++;
                 Queries.Add(author);
+                Titles.Add(title);
                 if (Failure != null)
                 {
                     return Task.FromException<IReadOnlyList<ScoreCandidate>>(Failure);

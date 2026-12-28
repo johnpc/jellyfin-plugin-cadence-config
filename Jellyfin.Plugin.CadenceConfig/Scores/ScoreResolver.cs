@@ -64,12 +64,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         /// <summary>One provider's best confident hit: the title-only page, then the title + author page.</summary>
         private static async Task<ScoreCandidate?> MatchAsync(IScoreProvider provider, ScoreThrottle throttle, string title, string author, CancellationToken cancellationToken)
         {
+            // Ask with the cleaned title (no parenthetical, no ", Book N" — Open Library returns NOTHING for the raw
+            // form) but match against the original title's keys.
+            var searchTitle = TitleNormalizer.SearchTitle(title);
             var queries = string.IsNullOrWhiteSpace(author) ? new[] { string.Empty } : new[] { string.Empty, author };
             foreach (var query in queries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 await throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
-                var hits = await provider.SearchAsync(title, query, cancellationToken).ConfigureAwait(false);
+                var hits = await provider.SearchAsync(searchTitle, query, cancellationToken).ConfigureAwait(false);
                 var match = ScoreMatcher.Pick(title, author, hits);
                 if (match != null)
                 {

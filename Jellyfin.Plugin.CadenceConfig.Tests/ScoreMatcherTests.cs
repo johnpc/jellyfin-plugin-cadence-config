@@ -50,6 +50,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             ScoreMatcher.Pick("Dune", "Frank Herbert", new[] { Hit("Dune", "Frank Herbert") }).Should().NotBeNull();
             // A hit SHORTER than the library title never matches by prefix — it is the series or a parent work.
             ScoreMatcher.Pick("Harry Potter and the Sorcerer's Stone", "J.K. Rowling", new[] { Hit("Harry Potter", "J.K. Rowling", 4.5, 9000) }).Should().BeNull();
+            // …and a LONGER hit that merely continues the library title is another work, not a subtitle.
+            ScoreMatcher.Pick("Harry Potter", "J.K. Rowling", new[] { Hit("Harry Potter and the Philosopher's Stone", "J.K. Rowling", 4.2, 1133) }).Should().BeNull();
             // "Beloved: A Novel" → the head "beloved" is six letters and the tail is a blurb: allowed.
             ScoreMatcher.Pick("Beloved: A Novel", "Toni Morrison", new[] { Hit("Beloved", "Toni Morrison") }).Should().NotBeNull();
         }
@@ -106,7 +108,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             ScoreMatcher.TitleScore(keys, "The Wheel of Time: The Eye of the World").Should().Be(1.0);
             ScoreMatcher.TitleScore(keys, "The Eye of the World (The Wheel of Time, Book 1)").Should().Be(0.9);
             ScoreMatcher.TitleScore(keys, "The Wheel of Time").Should().Be(0, "the tail is a book, so the head is the series — never a stand-in");
-            ScoreMatcher.TitleScore(keys, "The Wheel of Time: The Eye of the World: Deluxe Edition").Should().Be(0.8);
+            ScoreMatcher.TitleScore(keys, "The Wheel of Time: The Eye of the World: Deluxe Edition").Should().Be(0, "a hit's head is its part before the FIRST separator; two-level titles stay conservative");
+            ScoreMatcher.TitleScore(TitleNormalizer.Keys("All Quiet on the Western Front"), "All Quiet on the Western Front: A Novel").Should().Be(0.8);
+            ScoreMatcher.TitleScore(TitleNormalizer.Keys("The Fellowship of the Ring"), "The Fellowship of the Ring, Being the First Part of The Lord of the Rings").Should().Be(0.8);
             ScoreMatcher.TitleScore(TitleNormalizer.Keys("A Drop of Corruption: An Ana and Din Mystery"), "A Drop of Corruption").Should().Be(0.85);
         }
 

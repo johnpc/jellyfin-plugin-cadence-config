@@ -8,8 +8,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
     /// Picks the one provider hit that IS the library's book, or nothing. Conservative on purpose: a
     /// wrong score on a book is worse than no score. A hit matches when its normalised title equals the
     /// library title (1.0), or equals the title's tail (0.9, "Series: Book") or — only when the tail is a blurb
-    /// such as "A Novel" / "An Ana and Din Mystery" — its head (0.85), or extends the whole title by a subtitle
-    /// only the catalogue carries (0.8). A head or tail counts only when it is substantial (two words or six
+    /// such as "A Novel" / "An Ana and Din Mystery" — its head (0.85), or is the hit's own head before a real
+    /// subtitle separator ("All Quiet on the Western Front: A Novel", 0.8). A head or tail counts only when it is substantial (two words or six
     /// letters), so "Dune: House Atreides" never inherits Frank Herbert's "Dune", and a series page never
     /// scores one of its books. The author surname must agree (without a library
     /// author only the whole title will do), the hit needs at least <see cref="MinCount"/> ratings, and hits
@@ -91,9 +91,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 return HeadExact;
             }
 
-            // Only a LONGER hit may match by prefix (it carries a subtitle the library dropped). A shorter hit
-            // that merely begins the library title is the series or a parent work — never the book.
-            return IsWordPrefix(keys.Full, key) ? Prefix : 0;
+            // Only a LONGER hit may match by prefix, and only when the library title is the hit's OWN head before a
+            // real subtitle separator ("…: A Novel", "…, Being the First Part"). A bare continuation ("Harry Potter"
+            // → "Harry Potter and the Philosopher's Stone") is another work; a shorter hit is the series or a parent.
+            return IsSubstantial(keys.Full) && TitleNormalizer.CandidateHead(candidateTitle) == keys.Full ? Prefix : 0;
         }
 
         /// <summary>True when a hit's title reads as commentary on, or a collection containing, the book rather than the book:
@@ -143,16 +144,5 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
 
         /// <summary>A key worth matching on its own: two or more words, or six or more letters ("beloved" yes, "dune" no).</summary>
         private static bool IsSubstantial(string key) => key.Contains(' ', StringComparison.Ordinal) || key.Length >= 6;
-
-        /// <summary>True when <c>longer</c> starts with <c>shorter</c> at a word boundary and shorter is substantial.</summary>
-        private static bool IsWordPrefix(string shorter, string longer)
-        {
-            if (shorter.Length >= longer.Length || !longer.StartsWith(shorter, StringComparison.Ordinal) || longer[shorter.Length] != ' ')
-            {
-                return false;
-            }
-
-            return IsSubstantial(shorter);
-        }
     }
 }

@@ -49,6 +49,29 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             return key;
         }
 
+        /// <summary>The title to SEND to a catalogue: the raw title without parentheticals and without a ", Book N" tail
+        /// ("Harry Potter and the Sorcerer's Stone, Book 1" → "Harry Potter and the Sorcerer's Stone"). Open Library returns
+        /// nothing at all for the raw form; matching still runs against the original title's keys.</summary>
+        /// <param name="title">The raw library title.</param>
+        /// <returns>The query title (the raw title when nothing was removed or nothing would be left).</returns>
+        public static string SearchTitle(string title)
+        {
+            var cleaned = Spaces().Replace(VolumeTail().Replace(Parenthetical().Replace(title, " "), " "), " ").Trim();
+            return cleaned.Length == 0 ? title.Trim() : cleaned;
+        }
+
+        /// <summary>The normalised key of a catalogue title's own head — the part before its first ":" / " - " / "," / "(" — or
+        /// empty when the title has no such subtitle. A longer hit may stand for the library title only when THIS equals it:
+        /// "All Quiet on the Western Front: A Novel" yes, "Harry Potter and the Philosopher's Stone" (for "Harry Potter") no.</summary>
+        /// <param name="candidateTitle">The hit's raw title.</param>
+        /// <returns>The head key, or empty.</returns>
+        public static string CandidateHead(string candidateTitle)
+        {
+            var cuts = new[] { candidateTitle.IndexOf(':', StringComparison.Ordinal), candidateTitle.IndexOf(" - ", StringComparison.Ordinal), candidateTitle.IndexOf(',', StringComparison.Ordinal), candidateTitle.IndexOf('(', StringComparison.Ordinal) }
+                .Where(i => i > 0).ToList();
+            return cuts.Count == 0 ? string.Empty : Normalize(candidateTitle[..cuts.Min()]);
+        }
+
         /// <summary>The keys a library title may be recognised by: the whole title (<see cref="TitleKeys.Full"/>), and when it has a
         /// ":" / " - " subtitle, the part before it (<see cref="TitleKeys.Head"/>, e.g. the title without its series blurb) and the part
         /// after it (<see cref="TitleKeys.Tail"/>, e.g. the book inside "Series: Book"). <see cref="TitleKeys.TailDescribes"/> says
