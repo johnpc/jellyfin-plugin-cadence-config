@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using FluentAssertions;
 using Jellyfin.Plugin.CadenceConfig.Scores;
 using Xunit;
@@ -44,9 +45,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [Fact]
         public void Pick_RefusesAShortTitleThatMerelyPrefixesAnother()
         {
-            // "Dune" vs "Dune Messiah": one word, under 8 chars — a prefix is not a match.
+            // "Dune" vs "Dune Messiah": one word, under 6 letters — a prefix is not a match.
             ScoreMatcher.Pick("Dune", "Frank Herbert", new[] { Hit("Dune Messiah", "Frank Herbert") }).Should().BeNull();
             ScoreMatcher.Pick("Dune", "Frank Herbert", new[] { Hit("Dune", "Frank Herbert") }).Should().NotBeNull();
+            // A hit SHORTER than the library title never matches by prefix — it is the series or a parent work.
+            ScoreMatcher.Pick("Harry Potter and the Sorcerer's Stone", "J.K. Rowling", new[] { Hit("Harry Potter", "J.K. Rowling", 4.5, 9000) }).Should().BeNull();
+            // "Beloved: A Novel" → the head "beloved" is six letters and the tail is a blurb: allowed.
+            ScoreMatcher.Pick("Beloved: A Novel", "Toni Morrison", new[] { Hit("Beloved", "Toni Morrison") }).Should().NotBeNull();
         }
 
         [Fact]
@@ -90,7 +95,73 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [Fact]
         public void TitleScore_IsZeroForAnEmptyCandidate()
         {
-            ScoreMatcher.TitleScore(new[] { "beloved" }, "   ").Should().Be(0);
+            ScoreMatcher.TitleScore(TitleNormalizer.Keys("Beloved"), "   ").Should().Be(0);
+            ScoreMatcher.TitleScore(TitleNormalizer.Keys(" "), "Beloved").Should().Be(0);
+        }
+
+        [Fact]
+        public void TitleScore_RanksWholeTitleOverTailOverHeadOverPrefix()
+        {
+            var keys = TitleNormalizer.Keys("The Wheel of Time: The Eye of the World");
+            ScoreMatcher.TitleScore(keys, "The Wheel of Time: The Eye of the World").Should().Be(1.0);
+            ScoreMatcher.TitleScore(keys, "The Eye of the World (The Wheel of Time, Book 1)").Should().Be(0.9);
+            ScoreMatcher.TitleScore(keys, "The Wheel of Time").Should().Be(0, "the tail is a book, so the head is the series — never a stand-in");
+            ScoreMatcher.TitleScore(keys, "The Wheel of Time: The Eye of the World: Deluxe Edition").Should().Be(0.8);
+            ScoreMatcher.TitleScore(TitleNormalizer.Keys("A Drop of Corruption: An Ana and Din Mystery"), "A Drop of Corruption").Should().Be(0.85);
+        }
+
+        /// <summary>Reproduced live against Open Library by the first judge: the head "wheel of time" used to prefix-match the
+        /// omnibus (3.0 from ONE reader) while the real book sat in the same page.</summary>
+        [Fact]
+        public void Pick_WheelOfTime_TakesTheRealBook_NotTheOmnibus()
+        {
+            var hits = new[]
+            {
+                new ScoreCandidate("The Wheel of Time: Eye of the World, the Great Hunt, the Dragon Reborn, the Shadow Rising, the Fires of Heaven, Lord of Chaos, a Crown of Swords, the Path of Daggers", new[] { "Robert Jordan" }, 3.0, 1, "u/omnibus"),
+                new ScoreCandidate("The Wheel of Time", new[] { "Robert Jordan" }, 4.2, 40, "u/series"),
+                new ScoreCandidate("The Eye of the World (The Wheel of Time, Book 1)", new[] { "Robert Jordan" }, 4.18, 420, "u/eotw"),
+            };
+
+            var pick = ScoreMatcher.Pick("The Wheel of Time: The Eye of the World", "Robert Jordan", hits);
+
+            pick!.Url.Should().Be("u/eotw");
+            ScoreMatcher.Pick("The Wheel of Time: The Eye of the World", "Robert Jordan", hits.Take(2)).Should().BeNull("the omnibus has one rating and the series page is not the book");
+        }
+
+        [Fact]
+        public void Pick_ASeriesHeadNeverInheritsAnotherBookOfTheSeries()
+        {
+            // "Dune: House Atreides" (Brian Herbert) must not take Frank Herbert's "Dune": a 4-letter head is not substantial.
+            ScoreMatcher.Pick("Dune: House Atreides", "Brian Herbert", new[] { Hit("Dune", "Frank Herbert", 90000) }).Should().BeNull();
+            // The whole title wins over the head when both are present.
+            var hits = new[] { Hit("Dune", "Frank Herbert", 90000), Hit("Dune: House Atreides", "Brian Herbert", 300) };
+            ScoreMatcher.Pick("Dune: House Atreides", "Brian Herbert", hits)!.Title.Should().Be("Dune: House Atreides");
+        }
+
+        [Fact]
+        public void Pick_RefusesCollectionsAndMultiWorkTitles()
+        {
+            var lib = ("Project Hail Mary", "Andy Weir");
+            ScoreMatcher.Pick(lib.Item1, lib.Item2, new[] { Hit("Project Hail Mary / Artemis / The Martian", "Andy Weir", 500) }).Should().BeNull();
+            ScoreMatcher.Pick("The Eye of the World", "Robert Jordan", new[] { Hit("The Eye of the World Box Set", "Robert Jordan", 500) }).Should().BeNull();
+            ScoreMatcher.Pick("The Eye of the World", "Robert Jordan", new[] { Hit("The Eye of the World Collection: Books 1-3", "Robert Jordan", 500) }).Should().BeNull();
+            // …unless the library title IS the collection.
+            ScoreMatcher.Pick("The Three-Body Problem Trilogy", "Cixin Liu", new[] { Hit("The Three-Body Problem Trilogy", "Cixin Liu", 105) }).Should().NotBeNull();
+        }
+
+        [Fact]
+        public void Pick_NeedsAtLeastFiveRatings()
+        {
+            ScoreMatcher.Pick("Beloved", "Toni Morrison", new[] { Hit("Beloved", "Toni Morrison", 4.0, 4) }).Should().BeNull();
+            ScoreMatcher.Pick("Beloved", "Toni Morrison", new[] { Hit("Beloved", "Toni Morrison", 4.0, 5) }).Should().NotBeNull();
+            ScoreMatcher.MinCount.Should().Be(5);
+        }
+
+        [Fact]
+        public void Pick_MatchesThroughAVolumeTail()
+        {
+            ScoreMatcher.Pick("Harry Potter and the Sorcerer's Stone, Book 1", "J.K. Rowling", new[] { Hit("Harry Potter and the Sorcerer's Stone", "J.K. Rowling") }).Should().NotBeNull();
+            ScoreMatcher.Pick("Foundation: Foundation, Book 1", "Isaac Asimov", new[] { Hit("Foundation", "Isaac Asimov") }).Should().NotBeNull();
         }
 
         [Theory]

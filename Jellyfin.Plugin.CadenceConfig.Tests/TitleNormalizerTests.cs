@@ -18,24 +18,30 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [InlineData("", "")]
         [InlineData(null, "")]
         [InlineData("The", "the")]
+        [InlineData("Harry Potter and the Sorcerer's Stone, Book 1", "harry potter and the sorcerers stone")]
+        [InlineData("Foundation, Vol. 1", "foundation")]
         public void Normalize_StripsNoiseAndArticles(string? title, string expected)
         {
             TitleNormalizer.Normalize(title).Should().Be(expected);
         }
 
         [Fact]
-        public void Variants_AddTheTitleBeforeASubtitleAsASecondKey()
+        public void Keys_SplitATitleAroundItsSubtitle()
         {
-            TitleNormalizer.Variants("A Drop of Corruption: An Ana and Din Mystery (Shadow of the Leviathan, Book 2)")
-                .Should().Equal("drop of corruption an ana and din mystery", "drop of corruption");
-            TitleNormalizer.Variants("Dune - The Graphic Novel").Should().Equal("dune the graphic novel", "dune");
+            TitleNormalizer.Keys("A Drop of Corruption: An Ana and Din Mystery (Shadow of the Leviathan, Book 2)")
+                .Should().Be(new TitleKeys("drop of corruption an ana and din mystery", "drop of corruption", "ana and din mystery", TailDescribes: true));
+            TitleNormalizer.Keys("Dune - The Graphic Novel").Should().Be(new TitleKeys("dune the graphic novel", "dune", "graphic novel", TailDescribes: true));
+            TitleNormalizer.Keys("The Wheel of Time: The Eye of the World").Should().Be(new TitleKeys("wheel of time the eye of the world", "wheel of time", "eye of the world", TailDescribes: false));
+            TitleNormalizer.Keys("Dune: House Atreides").TailDescribes.Should().BeFalse();
+            TitleNormalizer.Keys("All Quiet on the Western Front: A Novel").TailDescribes.Should().BeTrue();
         }
 
         [Fact]
-        public void Variants_DoNotRepeatAnIdenticalHead()
+        public void Keys_LeaveHeadAndTailEmptyWithoutASubtitle_OrWhenTheyRepeatTheWhole()
         {
-            TitleNormalizer.Variants("Beloved").Should().Equal("beloved");
-            TitleNormalizer.Variants(": nothing").Should().Equal("nothing");
+            TitleNormalizer.Keys("Beloved").Should().Be(new TitleKeys("beloved", string.Empty, string.Empty));
+            TitleNormalizer.Keys(": nothing").Should().Be(new TitleKeys("nothing", string.Empty, string.Empty));
+            TitleNormalizer.Keys("Foundation: Foundation, Book 1").Should().Be(new TitleKeys("foundation foundation", "foundation", "foundation", TailDescribes: true));
         }
 
         [Theory]

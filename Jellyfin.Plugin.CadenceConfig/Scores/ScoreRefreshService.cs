@@ -46,7 +46,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         /// <returns>True when a run happened; false when one was already in progress.</returns>
         public async Task<bool> RunAsync(IProgress<double>? progress, CancellationToken cancellationToken)
         {
-            if (Interlocked.CompareExchange(ref _running, 1, 0) != 0)
+            if (!Begin())
             {
                 return false;
             }
@@ -58,15 +58,16 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             }
             finally
             {
-                Volatile.Write(ref _running, 0);
+                End();
             }
         }
 
-        /// <summary>Starts a run in the background (the dashboard's Refresh button) and returns at once.</summary>
+        /// <summary>Starts a run in the background (the dashboard's Refresh button) and returns at once. The slot is
+        /// claimed HERE, before the task is queued, so a 202 always means a run is really under way.</summary>
         /// <returns>True when a run was started; false when one was already in progress.</returns>
         public bool StartInBackground()
         {
-            if (Running)
+            if (!Begin())
             {
                 return false;
             }
@@ -75,15 +76,23 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             {
                 try
                 {
-                    await RunAsync(null, CancellationToken.None).ConfigureAwait(false);
+                    await RunCoreAsync(null, CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     _logger.LogError(ex, "Book scores: background refresh failed.");
                 }
+                finally
+                {
+                    End();
+                }
             });
             return true;
         }
+
+        private bool Begin() => Interlocked.CompareExchange(ref _running, 1, 0) == 0;
+
+        private void End() => Volatile.Write(ref _running, 0);
 
         private async Task RunCoreAsync(IProgress<double>? progress, CancellationToken cancellationToken)
         {

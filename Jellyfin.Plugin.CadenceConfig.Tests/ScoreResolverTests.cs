@@ -32,7 +32,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         public async Task TheFirstProviderWithAConfidentMatchWins()
         {
             var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = new[] { Hit("Beloved", "Toni Morrison", 500) with { SeriesName = "Saga", SeriesPosition = 1.5 } } };
-            var openLibrary = new FakeProvider(ScoreSource.OpenLibrary) { Hits = new[] { Hit("Beloved", "Toni Morrison", 9) } };
+            var openLibrary = new FakeProvider(ScoreSource.OpenLibrary) { Hits = new[] { Hit("Beloved", "Toni Morrison", 90) } };
 
             var verdict = await Resolve(hardcover, openLibrary);
             verdict.SeriesName.Should().Be("Saga");
@@ -53,7 +53,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [Fact]
         public async Task AsksByTitleFirst_ThenTitleAndAuthor_ThenGivesUpOnTheProvider()
         {
-            var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = Array.Empty<ScoreCandidate>(), HitsWithAuthor = new[] { Hit("Beloved", "Toni Morrison", 3) } };
+            var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = Array.Empty<ScoreCandidate>(), HitsWithAuthor = new[] { Hit("Beloved", "Toni Morrison", 30) } };
 
             var verdict = await Resolve(hardcover);
 
