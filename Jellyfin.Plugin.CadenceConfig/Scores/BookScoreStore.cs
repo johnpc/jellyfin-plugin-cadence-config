@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Jellyfin.Plugin.CadenceConfig.Scores
 {
@@ -13,7 +14,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
     /// </summary>
     public sealed class BookScoreStore
     {
-        private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+        private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+        {
+            WriteIndented = true,
+            Converters = { new JsonStringEnumConverter() }, // "matched", not 0 — the file outlives enum reorderings
+        };
+
         private readonly string _path;
         private readonly object _gate = new();
         private Dictionary<string, BookScore>? _books;
