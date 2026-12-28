@@ -93,6 +93,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 Rating = match?.Rating ?? 0,
                 Count = match?.Count ?? 0,
                 Url = match?.Url ?? string.Empty,
+                SeriesName = match?.SeriesName,
+                SeriesPosition = match?.SeriesPosition,
                 FetchedAt = _clock(),
             };
         }

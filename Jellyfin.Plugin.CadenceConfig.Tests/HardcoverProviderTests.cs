@@ -14,7 +14,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         private const string Body = """
             {"data":{"search":{"results":{"found":2,"hits":[
               {"document":{"title":"Project Hail Mary","author_names":["Andy Weir"],"rating":4.48,"ratings_count":21345,"slug":"project-hail-mary","release_year":2021}},
-              {"document":{"title":"The Martian","author_names":["Andy Weir"],"rating":4.3,"ratings_count":30000,"slug":"the-martian"}},
+              {"document":{"title":"The Martian","author_names":["Andy Weir"],"rating":4.3,"ratings_count":30000,"slug":"the-martian","series_names":["Weirverse"],"featured_series":{}}},
+              {"document":{"title":"Death's End","author_names":["Cixin Liu"],"rating":4.3,"ratings_count":1953,"slug":"deaths-end","series_names":["Remembrance of Earth's Past"],"featured_series":{"position":3.0,"series":{"name":"Remembrance of Earth's Past"}}}},
               {"document":{"author_names":["Nobody"],"rating":1}}
             ]}}}}
             """;
@@ -24,9 +25,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = HardcoverProvider.Parse(Body);
 
-            hits.Should().HaveCount(2);
+            hits.Should().HaveCount(3);
             hits[0].Should().BeEquivalentTo(new ScoreCandidate("Project Hail Mary", new[] { "Andy Weir" }, 4.48, 21345, "https://hardcover.app/books/project-hail-mary"));
+            hits[0].SeriesName.Should().BeNull("no series on the hit");
             hits[1].Count.Should().Be(30000);
+            hits[1].SeriesName.Should().Be("Weirverse", "series_names is the fallback when nothing is featured");
+            hits[1].SeriesPosition.Should().BeNull();
+            hits[2].SeriesName.Should().Be("Remembrance of Earth's Past");
+            hits[2].SeriesPosition.Should().Be(3.0);
         }
 
         [Fact]
@@ -50,7 +56,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             provider.IsConfigured.Should().BeTrue();
             var hits = await provider.SearchAsync("Project Hail Mary", "Andy Weir", CancellationToken.None);
 
-            hits.Should().HaveCount(2);
+            hits.Should().HaveCount(3);
             http.Requests[0].RequestUri!.ToString().Should().Be("https://api.hardcover.app/v1/graphql");
             http.Requests[0].Headers.Authorization!.ToString().Should().Be("Bearer tok");
             http.Bodies[0].Should().Contain("\"q\":\"Project Hail Mary Andy Weir\"").And.Contain("query_type: \\u0022book\\u0022");

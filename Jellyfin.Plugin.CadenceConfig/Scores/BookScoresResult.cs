@@ -33,6 +33,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                     Count = b.Count,
                     Source = ToWire(b.Source!.Value),
                     Url = b.Url,
+                    SeriesName = b.SeriesName,
+                    SeriesPosition = b.SeriesPosition,
                 }))
                 .ToList();
             return new BookScoresResult { UpdatedAt = updatedAt, Scores = entries };

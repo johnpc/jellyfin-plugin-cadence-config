@@ -31,10 +31,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [Fact]
         public async Task TheFirstProviderWithAConfidentMatchWins()
         {
-            var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = new[] { Hit("Beloved", "Toni Morrison", 500) } };
+            var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = new[] { Hit("Beloved", "Toni Morrison", 500) with { SeriesName = "Saga", SeriesPosition = 1.5 } } };
             var openLibrary = new FakeProvider(ScoreSource.OpenLibrary) { Hits = new[] { Hit("Beloved", "Toni Morrison", 9) } };
 
             var verdict = await Resolve(hardcover, openLibrary);
+            verdict.SeriesName.Should().Be("Saga");
+            verdict.SeriesPosition.Should().Be(1.5);
 
             verdict.State.Should().Be(MatchState.Matched);
             verdict.Source.Should().Be(ScoreSource.Hardcover);

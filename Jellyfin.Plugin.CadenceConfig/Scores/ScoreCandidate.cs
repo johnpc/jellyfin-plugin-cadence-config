@@ -8,5 +8,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
     /// <param name="Rating">The average rating on a 0–5 scale, or null when the provider has none.</param>
     /// <param name="Count">How many ratings the average rests on.</param>
     /// <param name="Url">The hit's page on the provider's site.</param>
-    public sealed record ScoreCandidate(string Title, IReadOnlyList<string> Authors, double? Rating, int Count, string Url);
+    /// <param name="SeriesName">The series the catalogue files the book under, or null (Open Library has none).</param>
+    /// <param name="SeriesPosition">The book's place in that series (decimals allowed, e.g. 2.5), or null when unknown.</param>
+    public sealed record ScoreCandidate(string Title, IReadOnlyList<string> Authors, double? Rating, int Count, string Url, string? SeriesName = null, double? SeriesPosition = null);
 }

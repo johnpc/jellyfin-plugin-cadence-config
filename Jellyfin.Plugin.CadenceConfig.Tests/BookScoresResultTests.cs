@@ -9,7 +9,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
     public class BookScoresResultTests
     {
         private static BookScore Book(string key, MatchState state, ScoreSource? source, params string[] parts) =>
-            new() { BookKey = key, PartIds = parts, Title = key, State = state, Source = source, Rating = 4.3333, Count = 12345, Url = "https://x/" + key };
+            new() { BookKey = key, PartIds = parts, Title = key, State = state, Source = source, Rating = 4.3333, Count = 12345, Url = "https://x/" + key, SeriesName = source == ScoreSource.Hardcover ? "Saga" : null, SeriesPosition = source == ScoreSource.Hardcover ? 2.5 : null };
 
         [Fact]
         public void From_ExpandsMatchedBooksToTheirParts_AndSkipsTheRest()
@@ -27,7 +27,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
 
             result.UpdatedAt.Should().Be(when);
             result.Scores.Should().HaveCount(3);
-            result.Scores[0].Should().BeEquivalentTo(new BookScoreEntry { ItemId = "p1", Rating = 4.33, Count = 12345, Source = "hardcover", Url = "https://x/multi" });
+            result.Scores[0].Should().BeEquivalentTo(new BookScoreEntry { ItemId = "p1", Rating = 4.33, Count = 12345, Source = "hardcover", Url = "https://x/multi", SeriesName = "Saga", SeriesPosition = 2.5 });
             result.Scores[1].ItemId.Should().Be("p2");
             result.Scores[2].Should().BeEquivalentTo(new BookScoreEntry { ItemId = "single", Rating = 4.33, Count = 12345, Source = "openlibrary", Url = "https://x/single" }, "a book with no part list is keyed by its anchor");
         }
@@ -37,7 +37,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var json = JsonSerializer.Serialize(BookScoresResult.From(new[] { Book("k", MatchState.Matched, ScoreSource.Hardcover, "p") }, null));
 
-            json.Should().Contain("\"UpdatedAt\":null").And.Contain("\"ItemId\":\"p\"").And.Contain("\"Source\":\"hardcover\"");
+            json.Should().Contain("\"UpdatedAt\":null").And.Contain("\"ItemId\":\"p\"").And.Contain("\"Source\":\"hardcover\"")
+                .And.Contain("\"SeriesName\":\"Saga\"").And.Contain("\"SeriesPosition\":2.5");
+            JsonSerializer.Serialize(BookScoresResult.From(new[] { Book("k", MatchState.Matched, ScoreSource.OpenLibrary, "p") }, null))
+                .Should().Contain("\"SeriesName\":null").And.Contain("\"SeriesPosition\":null", "Open Library knows no series");
         }
 
         [Fact]

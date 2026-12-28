@@ -240,7 +240,7 @@ plugin configuration.
 
 | Endpoint | What it does |
 |----------|--------------|
-| `GET /Cadence/Books/Scores` | Any signed-in user. `{ UpdatedAt, Scores: [{ ItemId, Rating, Count, Source: "hardcover" \| "openlibrary", Url }] }`, one entry per PART of each matched book (the client looks a book up by its first part). 404 when the feature is off. |
+| `GET /Cadence/Books/Scores` | Any signed-in user. `{ UpdatedAt, Scores: [{ ItemId, Rating, Count, Source: "hardcover" \| "openlibrary", Url, SeriesName, SeriesPosition }] }`, one entry per PART of each matched book (the client looks a book up by its first part). `SeriesName`/`SeriesPosition` come from Hardcover's featured series (`position` may be a decimal such as 2.5; the first of `series_names` with a null position when nothing is featured) and are `null` for Open Library matches. 404 when the feature is off. |
 | `GET /Cadence/Books/Scores/Status` | Admins. `{ LastRun, Running, HardcoverConfigured, Matched, FromHardcover, Unmatched: [titles], Errors: [titles] }` — never the token. |
 | `POST /Cadence/Books/Scores/Refresh` | Admins. Starts a refresh in the background: 202 started · 409 already running · 404 feature off. |
 

@@ -36,6 +36,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         /// <summary>Gets or sets the matched book's page on the provider's site (matched only).</summary>
         public string Url { get; set; } = string.Empty;
 
+        /// <summary>Gets or sets the series the source files the book under, or null (matched only; Open Library has none).</summary>
+        public string? SeriesName { get; set; }
+
+        /// <summary>Gets or sets the book's position in that series (decimals allowed), or null.</summary>
+        public double? SeriesPosition { get; set; }
+
         /// <summary>Gets or sets when this verdict was reached (UTC).</summary>
         public DateTimeOffset FetchedAt { get; set; }
     }

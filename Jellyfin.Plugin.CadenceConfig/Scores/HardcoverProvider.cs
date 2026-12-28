@@ -116,15 +116,35 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 }
 
                 var slug = Str(d, "slug");
+                var (series, position) = Series(d);
                 list.Add(new ScoreCandidate(
                     title,
                     Strings(d, "author_names"),
                     Num(d, "rating"),
                     (int)Math.Round(Num(d, "ratings_count") ?? 0),
-                    slug.Length == 0 ? "https://hardcover.app" : $"https://hardcover.app/books/{slug}"));
+                    slug.Length == 0 ? "https://hardcover.app" : $"https://hardcover.app/books/{slug}",
+                    series,
+                    position));
             }
 
             return list;
+        }
+
+        /// <summary>The book's series: <c>featured_series.series.name</c> + <c>position</c> when Hardcover features one, else the first of <c>series_names</c> with no position.</summary>
+        private static (string? Name, double? Position) Series(JsonElement d)
+        {
+            if (d.TryGetProperty("featured_series", out var featured) && featured.ValueKind == JsonValueKind.Object
+                && featured.TryGetProperty("series", out var series) && series.ValueKind == JsonValueKind.Object)
+            {
+                var name = Str(series, "name");
+                if (name.Length > 0)
+                {
+                    return (name, Num(featured, "position"));
+                }
+            }
+
+            var names = Strings(d, "series_names");
+            return names.Count > 0 ? (names[0], null) : (null, null);
         }
 
         private static string Str(JsonElement e, string name) =>

@@ -17,5 +17,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
 
         /// <summary>Gets or sets the book's page on the source's site (the client links the source name to it).</summary>
         public string Url { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the series the source files the book under, or null.</summary>
+        public string? SeriesName { get; set; }
+
+        /// <summary>Gets or sets the book's position in that series (decimals allowed, e.g. 2.5), or null.</summary>
+        public double? SeriesPosition { get; set; }
     }
 }
