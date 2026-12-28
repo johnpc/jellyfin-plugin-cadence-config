@@ -125,7 +125,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                     (int)Math.Round(Num(d, "ratings_count") ?? 0),
                     slug.Length == 0 ? "https://hardcover.app" : $"https://hardcover.app/books/{slug}",
                     series,
-                    position));
+                    position,
+                    d.TryGetProperty("compilation", out var compilation) && compilation.ValueKind is JsonValueKind.True or JsonValueKind.False ? compilation.GetBoolean() : null,
+                    HasSeriesInfo: true));
             }
 
             return list;

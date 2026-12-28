@@ -61,26 +61,42 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             return Verdict(bookKey, partIds, title, author, lastError != null ? MatchState.Error : MatchState.Unmatched, null, null, lastError);
         }
 
-        /// <summary>One provider's best confident hit: the title-only page, then the title + author page.</summary>
+        /// <summary>One provider's best confident hit. Queries, in order: the cleaned title; the cleaned title + author; and when
+        /// the title carries a long subtitle ("Guns, Germs and Steel: The Fate of Human Societies"), the bare head, then the head +
+        /// author — catalogues often index only the head. Stops at the first page with a confident match.</summary>
         private static async Task<ScoreCandidate?> MatchAsync(IScoreProvider provider, ScoreThrottle throttle, string title, string author, CancellationToken cancellationToken)
         {
-            // Ask with the cleaned title (no parenthetical, no ", Book N" — Open Library returns NOTHING for the raw
-            // form) but match against the original title's keys.
-            var searchTitle = TitleNormalizer.SearchTitle(title);
-            var queries = string.IsNullOrWhiteSpace(author) ? new[] { string.Empty } : new[] { string.Empty, author };
-            foreach (var query in queries)
+            var searchTitle = TitleNormalizer.SearchTitle(title, author);
+            var head = TitleNormalizer.HeadText(title, author);
+            var titles = new List<string> { searchTitle };
+            if (head.Length > 0 && !string.Equals(head, searchTitle, StringComparison.OrdinalIgnoreCase) && TitleNormalizer.Normalize(head).Length >= 6)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                await throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
-                var hits = await provider.SearchAsync(searchTitle, query, cancellationToken).ConfigureAwait(false);
-                var match = ScoreMatcher.Pick(title, author, hits);
-                if (match != null)
+                titles.Add(head);
+            }
+
+            var authors = string.IsNullOrWhiteSpace(author) ? new[] { string.Empty } : new[] { string.Empty, FirstAuthor(author) };
+            foreach (var queryTitle in titles)
+            {
+                foreach (var queryAuthor in authors)
                 {
-                    return match;
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    var hits = await provider.SearchAsync(queryTitle, queryAuthor, cancellationToken).ConfigureAwait(false);
+                    var match = ScoreMatcher.Pick(title, author, hits);
+                    if (match != null)
+                    {
+                        return match;
+                    }
                 }
             }
 
             return null;
+        }
+
+        private static string FirstAuthor(string author)
+        {
+            var names = LibraryAuthors.Names(author);
+            return names.Count == 0 ? author : names[0];
         }
 
         private BookScore Verdict(string bookKey, IReadOnlyList<string> partIds, string title, string author, MatchState state, ScoreSource? source, ScoreCandidate? match, string? lastError)

@@ -84,7 +84,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new[] { Hit("Abundance", "Derek Thompson") };
 
-            ScoreMatcher.Pick("Abundance", "Ezra Klein, Derek Thompson", hits).Should().BeNull("the FIRST library author is the one compared");
+            ScoreMatcher.Pick("Abundance", "Ezra Klein, Derek Thompson", hits).Should().NotBeNull("any library author may agree — Jellyfin lists co-authors, narrators and contributors in one field");
             ScoreMatcher.Pick("Abundance", "Ezra Klein", new[] { new ScoreCandidate("Abundance", new[] { "Ezra Klein", "Derek Thompson" }, 4.0, 10, "u") }).Should().NotBeNull();
         }
 
@@ -97,21 +97,21 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [Fact]
         public void TitleScore_IsZeroForAnEmptyCandidate()
         {
-            ScoreMatcher.TitleScore(TitleNormalizer.Keys("Beloved"), "   ").Should().Be(0);
-            ScoreMatcher.TitleScore(TitleNormalizer.Keys(" "), "Beloved").Should().Be(0);
+            ScoreMatcher.TitleScore(TitleNormalizer.Keys("Beloved"), new ScoreCandidate("   ", System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(0);
+            ScoreMatcher.TitleScore(TitleNormalizer.Keys(" "), new ScoreCandidate("Beloved", System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(0);
         }
 
         [Fact]
         public void TitleScore_RanksWholeTitleOverTailOverHeadOverPrefix()
         {
             var keys = TitleNormalizer.Keys("The Wheel of Time: The Eye of the World");
-            ScoreMatcher.TitleScore(keys, "The Wheel of Time: The Eye of the World").Should().Be(1.0);
-            ScoreMatcher.TitleScore(keys, "The Eye of the World (The Wheel of Time, Book 1)").Should().Be(0.9);
-            ScoreMatcher.TitleScore(keys, "The Wheel of Time").Should().Be(0, "the tail is a book, so the head is the series — never a stand-in");
-            ScoreMatcher.TitleScore(keys, "The Wheel of Time: The Eye of the World: Deluxe Edition").Should().Be(0, "a hit's head is its part before the FIRST separator; two-level titles stay conservative");
-            ScoreMatcher.TitleScore(TitleNormalizer.Keys("All Quiet on the Western Front"), "All Quiet on the Western Front: A Novel").Should().Be(0.8);
-            ScoreMatcher.TitleScore(TitleNormalizer.Keys("The Fellowship of the Ring"), "The Fellowship of the Ring, Being the First Part of The Lord of the Rings").Should().Be(0.8);
-            ScoreMatcher.TitleScore(TitleNormalizer.Keys("A Drop of Corruption: An Ana and Din Mystery"), "A Drop of Corruption").Should().Be(0.85);
+            ScoreMatcher.TitleScore(keys, new ScoreCandidate("The Wheel of Time: The Eye of the World", System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(1.0);
+            ScoreMatcher.TitleScore(keys, new ScoreCandidate("The Eye of the World (The Wheel of Time, Book 1)", System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(0.9);
+            ScoreMatcher.TitleScore(keys, new ScoreCandidate("The Wheel of Time", System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(0, "the tail is a book, so the head is the series — never a stand-in");
+            ScoreMatcher.TitleScore(keys, new ScoreCandidate("The Wheel of Time: The Eye of the World: Deluxe Edition", System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(0, "a hit's head is its part before the FIRST separator; two-level titles stay conservative");
+            ScoreMatcher.TitleScore(TitleNormalizer.Keys("All Quiet on the Western Front"), new ScoreCandidate("All Quiet on the Western Front: A Novel", System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(0.8);
+            ScoreMatcher.TitleScore(TitleNormalizer.Keys("The Fellowship of the Ring"), new ScoreCandidate("The Fellowship of the Ring, Being the First Part of The Lord of the Rings", System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(0.8);
+            ScoreMatcher.TitleScore(TitleNormalizer.Keys("A Drop of Corruption: An Ana and Din Mystery"), new ScoreCandidate("A Drop of Corruption", System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(0.85);
         }
 
         /// <summary>Reproduced live against Open Library by the first judge: the head "wheel of time" used to prefix-match the
@@ -177,7 +177,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [InlineData("Beloved", "beloved", "", false)]
         public void IsDerivative_FlagsCommentaryTitles(string candidate, string libraryKey, string surname, bool expected)
         {
-            ScoreMatcher.IsDerivative(libraryKey, surname, candidate).Should().Be(expected);
+            var surnames = surname.Length == 0 ? System.Array.Empty<string>() : new[] { surname };
+            ScoreMatcher.IsDerivative(libraryKey, surnames, new ScoreCandidate(candidate, System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(expected);
         }
 
         [Fact]
@@ -221,6 +222,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [InlineData("Dune, Disc 4", "Dune", true)]
         [InlineData("Dune, Vol. 2", "Dune", true)]
         [InlineData("Dune, Part 2", "Dune, Part 2", false)]
+        [InlineData("The Unselected Journals of Emma M. Lion, Vol. 3", "The Unselected Journals of Emma M. Lion: Vol. 3 (Unabridged)", false)]
+        [InlineData("Capital: A Critique of Political Economy, Volume 1", "Capital (Unabridged)", true)]
         [InlineData("Mistborn: The Final Empire", "The Final Empire: Mistborn, Book 1", false)]
         public void IsFragment_FlagsSplitEditions(string candidate, string library, bool expected)
         {
@@ -234,6 +237,93 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
 
             ScoreMatcher.Pick("The Two Towers: Being the Second Part of The Lord of the Rings", "J.R.R. Tolkien", hits)!.Title.Should().Be("The Two Towers");
             ScoreMatcher.Pick("The Two Towers: Being the Second Part of The Lord of the Rings", "J.R.R. Tolkien", hits.Take(1)).Should().BeNull("the trilogy page is not the book");
+        }
+
+        private static ScoreCandidate Standalone(string title, string author, double rating = 4.2, int count = 100) =>
+            new(title, new[] { author }, rating, count, "https://x/" + title, null, null, IsCompilation: false, HasSeriesInfo: true);
+
+        /// <summary>Nonfiction "Title: Subtitle" where the catalogue's title is the bare head or carries its own subtitle.</summary>
+        [Fact]
+        public void Pick_SharedHead_OnlyWhenTheCatalogueKnowsTheHitIsStandalone()
+        {
+            var atomic = ScoreMatcher.Pick("Atomic Habits: Tiny Changes, Remarkable Results", "James Clear", new[] { Standalone("Atomic habits: An Easy & Proven Way to Build Good Habits & Break Bad Ones", "James Clear", 4.18, 2986) });
+            atomic!.Count.Should().Be(2986);
+            ScoreMatcher.Pick("David and Goliath: Underdogs, Misfits, and the Art of Battling Giants", "Malcolm Gladwell", new[] { Standalone("David and Goliath", "Malcolm Gladwell", 3.77, 343) }).Should().NotBeNull();
+
+            // The same shape from Open Library (no series info) stays null: it could be a series page.
+            ScoreMatcher.Pick("Atomic Habits: Tiny Changes, Remarkable Results", "James Clear", new[] { Hit("Atomic Habits", "James Clear") }).Should().BeNull();
+            // And a hit that is in a series, or a compilation, never takes a sibling by its shared head.
+            var wotSibling = new ScoreCandidate("The Wheel of Time: The Great Hunt", new[] { "Robert Jordan" }, 4.2, 900, "u", "The Wheel of Time", 2, false, true);
+            ScoreMatcher.Pick("The Wheel of Time: The Eye of the World", "Robert Jordan", new[] { wotSibling }).Should().BeNull();
+            var wotBox = new ScoreCandidate("The Wheel of Time", new[] { "Robert Jordan" }, 4.6, 300, "u", null, null, IsCompilation: true, HasSeriesInfo: true);
+            ScoreMatcher.Pick("The Wheel of Time: The Eye of the World", "Robert Jordan", new[] { wotBox }).Should().BeNull();
+        }
+
+        [Fact]
+        public void Pick_EditionTails_LetTheHeadMatch()
+        {
+            ScoreMatcher.Pick("Letters from a Stoic: Penguin Classics", "Seneca", new[] { Hit("Letters from a Stoic", "Seneca", 4.16, 179) }).Should().NotBeNull();
+            ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Gregory Hays/Roger Davis (Narrator)", new[] { Hit("Meditations", "Marcus Aurelius", 4.17, 1100) }).Should().NotBeNull();
+            ScoreMatcher.Pick("Exhalation: Stories", "Ted Chiang", new[] { Hit("Exhalation", "Ted Chiang", 4.3, 1143) }).Should().NotBeNull();
+            ScoreMatcher.Pick("Good Omens: A Full Cast Production (Unabridged)", "Neil Gaiman, Terry Pratchett", new[] { Standalone("Good Omens: The Nice and Accurate Prophecies of Agnes Nutter, Witch", "Neil Gaiman", 4.16, 2656) }).Should().NotBeNull();
+        }
+
+        [Fact]
+        public void Pick_AuthorNoiseInTheLibraryTitle()
+        {
+            // "Title - Author" with an EMPTY author field: the tail is the hit's author, so the head is the title.
+            ScoreMatcher.Pick("Night Road - Kristin Hannah", string.Empty, new[] { Hit("Night Road", "Kristin Hannah", 4.05, 107) }).Should().NotBeNull();
+            ScoreMatcher.Pick("Night Road - Kristin Hannah", string.Empty, new[] { Hit("Night Road", "Someone Else", 4.05, 107) }).Should().BeNull();
+            // "Author's Title" when the author IS the library's author; a stranger's possessive stays commentary.
+            ScoreMatcher.Pick("George Orwell’s 1984", "George Orwell, Joe White - adaptation", new[] { Hit("1984", "George Orwell", 4.3, 5000) }).Should().NotBeNull();
+            ScoreMatcher.Pick("Toni Morrison's Beloved", "Harold Bloom", new[] { Hit("Beloved", "Toni Morrison", 3.9, 667) }).Should().BeNull();
+            // A leading track number.
+            ScoreMatcher.Pick("01 Spin", "Robert Charles Wilson (Spin)", new[] { Hit("Spin", "Robert Charles Wilson", 4.0, 600) }).Should().NotBeNull();
+        }
+
+        [Fact]
+        public void Pick_AuthorNamedHead_IsACompilation()
+        {
+            ScoreMatcher.Pick("Albert Camus: The Plague, The Outsider & More", "Albert Camus", new[] { Hit("The Plague", "Albert Camus", 3.96, 758), Standalone("Albert Camus", "Albert Camus", 4.0, 50) }).Should().BeNull();
+        }
+
+        [Fact]
+        public void Pick_VolumeNumbersMustAgree()
+        {
+            var vol1 = Hit("The Unselected Journals of Emma M. Lion, Vol. 1", "Beth Brower", 3.94, 186);
+            var vol3 = Hit("The Unselected Journals of Emma M. Lion, Vol. 3", "Beth Brower", 4.31, 93);
+            ScoreMatcher.Pick("The Unselected Journals of Emma M. Lion: Vol. 3 (Unabridged)", "Beth Brower", new[] { vol1, vol3 })!.Count.Should().Be(93);
+            ScoreMatcher.Pick("The Unselected Journals of Emma M. Lion: Vol. 3 (Unabridged)", "Beth Brower", new[] { vol1 }).Should().BeNull();
+            ScoreMatcher.Pick("The Unselected Journals of Emma M. Lion: Vol. 1: The Unselected Journals of Emma M. Lion, Book 1", "Beth Brower", new[] { vol1, vol3 })!.Count.Should().Be(186);
+            ScoreMatcher.Pick("Shōgun, Part One", "James Clavell", new[] { Hit("Shogun", "James Clavell", 4.4, 2000) }).Should().NotBeNull("the part number only has to agree when both sides state one");
+        }
+
+        [Fact]
+        public void Pick_RefusesAFlaggedCompilation_EvenWithAnExactTitle()
+        {
+            var flagged = new ScoreCandidate("Mistborn", new[] { "Brandon Sanderson" }, 4.9, 12, "u", null, null, IsCompilation: true, HasSeriesInfo: true);
+            ScoreMatcher.Pick("Mistborn", "Brandon Sanderson", new[] { flagged }).Should().BeNull();
+        }
+
+        /// <summary>A blurb tail on the library side must not open the shared-head door to series siblings.</summary>
+        [Fact]
+        public void Pick_SharedHead_NeverTakesASeriesSibling_EvenWhenTheLibraryTailIsABlurb()
+        {
+            var secret = new ScoreCandidate("Mistborn: Secret History", new[] { "Brandon Sanderson" }, 4.3, 9000, "u/secret", "The Mistborn Saga", 3.5, false, true);
+            var final = new ScoreCandidate("Mistborn: The Final Empire", new[] { "Brandon Sanderson" }, 4.46, 5000, "u/final", "The Mistborn Saga", 1, false, true);
+
+            ScoreMatcher.Pick("Mistborn: Anniversary Edition", "Brandon Sanderson", new[] { secret, final }).Should().BeNull();
+            // A standalone work with the same head still matches (the nonfiction "Title: Subtitle" shape).
+            ScoreMatcher.Pick("Mistborn: Anniversary Edition", "Brandon Sanderson", new[] { Standalone("Mistborn: A Novel", "Brandon Sanderson", 4.4, 300) }).Should().NotBeNull();
+        }
+
+        [Fact]
+        public void Pick_NarratorsAreNotAuthors()
+        {
+            var davis = Hit("Meditations", "Roger Davis", 4.1, 40);
+            ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Gregory Hays/Roger Davis (Narrator)", new[] { davis }).Should().BeNull();
+            ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Ray Porter - narrator", new[] { Hit("Meditations", "Ray Porter", 4.1, 40) }).Should().BeNull();
+            ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Ray Porter - narrator", new[] { Hit("Meditations", "Marcus Aurelius", 4.17, 1100) }).Should().NotBeNull();
         }
     }
 }
