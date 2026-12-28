@@ -183,5 +183,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             var json = JsonSerializer.Serialize(CadenceConfigResult.FromConfiguration(new PluginConfiguration { HardcoverApiToken = "hc_secret" }));
             json.Should().NotContain("hc_secret").And.NotContain("Hardcover");
         }
+
+        [Fact]
+        public void BookBookmarks_IsAlwaysAdvertised_NoConfigNeeded()
+        {
+            var result = CadenceConfigResult.FromConfiguration(new PluginConfiguration());
+
+            result.BookBookmarks.Should().BeTrue();
+            JsonSerializer.Serialize(result).Should().Contain("\"BookBookmarks\":true");
+        }
     }
 }

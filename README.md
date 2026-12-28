@@ -35,6 +35,7 @@ client — web and native — already signs in to Jellyfin, so it just asks the 
   - `CastReceiverAppId` — optional Google Cast receiver id
   - `LidarrProxy` — a boolean: whether the server's Lidarr request proxy is available
   - `BookRatings` — always `true`: the per-user book rating endpoints below are available
+  - `BookBookmarks` — always `true`: the per-user audiobook bookmark endpoints below are available
   - `AppleMusicImport` — a boolean: whether playlist import also accepts Apple Music links
 - **`GET|POST /Cadence/Lidarr/{path}`** (authenticated) → proxies "request missing music" calls to
   Lidarr, **injecting the Lidarr API key server-side**. The write-capable key is configured in the
@@ -130,6 +131,27 @@ first part's item id (the id Cadence uses for the whole book).
 | `GET /Cadence/Books/Ratings` | `{ Ratings: [{ ItemId, Rating, RatedAt }] }` — everything the caller has rated, most recent first |
 | `PUT /Cadence/Books/{itemId}/Rating` | Body `{ Rating }`, a whole number 1–5 → the stored record. 400 for any other value, or a malformed item id |
 | `DELETE /Cadence/Books/{itemId}/Rating` | Clears the caller's rating → 204, also when nothing was rated. 400 for a malformed item id |
+
+## Bookmarks (per user, stored on your server)
+
+While listening, a Cadence user marks a moment with one tap and may add a note later — the
+audiobook equivalent of dog-earing a page. Jellyfin has no per-user annotation store, so the plugin
+keeps them: one JSON file under the server's data directory (`data/cadence-config/book-bookmarks.json`),
+one record per bookmark. Nothing to configure — `GET /Cadence/Config` advertises `BookBookmarks: true`
+as soon as the plugin is installed, and the client shows its bookmark controls only then.
+
+Every endpoint is caller-scoped: the user comes from the verified token and there is no `userId`
+parameter, so a user can only ever read or change their own bookmarks. The book is identified by its
+first part's item id (the id Cadence uses for the whole book); each bookmark also records the part
+that was playing and the position inside it, plus the position in the whole book (what the list is
+ordered by) and the chapter label when the client knew it.
+
+| Endpoint | What it does |
+|----------|--------------|
+| `GET /Cadence/Books/{itemId}/Bookmarks` | `{ Bookmarks: [{ Id, ItemId, PartId, PositionSeconds, GlobalSeconds, Chapter, Note, CreatedAt }] }` — the caller's bookmarks in that book, earliest moment first |
+| `POST /Cadence/Books/{itemId}/Bookmarks` | Body `{ PartId, PositionSeconds, GlobalSeconds, Chapter?, Note? }` → 201 + the stored record. 400 for a malformed id, a negative position, a chapter over 200 characters or a note over 2000 |
+| `PATCH /Cadence/Books/{itemId}/Bookmarks/{id}` | Body `{ Note }` (blank clears it) → the record as now stored. 404 when it isn't the caller's bookmark in that book |
+| `DELETE /Cadence/Books/{itemId}/Bookmarks/{id}` | Removes it → 204, also when already gone. 400 for a malformed id |
 
 ## Storyteller: Whispersync position sync + read-along
 

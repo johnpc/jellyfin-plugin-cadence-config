@@ -92,6 +92,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Config
         public bool BookScores { get; set; }
 
         /// <summary>
+        /// Gets a value indicating whether per-user audiobook bookmarks
+        /// (<c>/Cadence/Books/{itemId}/Bookmarks</c>) are available. ALWAYS true for the same reason as
+        /// <see cref="BookRatings"/>: nothing to configure. Clients hide the bookmark controls otherwise.
+        /// </summary>
+        public bool BookBookmarks => true;
+
+        /// <summary>
         /// Builds the client-facing config from the plugin configuration, deliberately omitting every
         /// API key and only surfacing a boolean for whether the Lidarr proxy is usable.
         /// </summary>
