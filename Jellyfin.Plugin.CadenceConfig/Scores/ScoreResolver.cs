@@ -115,6 +115,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 SeriesName = match?.SeriesName,
                 SeriesPosition = match?.SeriesPosition,
                 LastError = lastError,
+                MatcherVersion = ScoreMatcher.Version,
                 FetchedAt = _clock(),
             };
         }

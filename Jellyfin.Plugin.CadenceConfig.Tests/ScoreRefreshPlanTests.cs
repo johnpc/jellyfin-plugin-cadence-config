@@ -9,7 +9,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
     {
         private static readonly DateTimeOffset Now = new(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
 
-        private static BookScore At(MatchState state, TimeSpan age) => new() { State = state, FetchedAt = Now - age };
+        private static BookScore At(MatchState state, TimeSpan age) => new() { State = state, FetchedAt = Now - age, MatcherVersion = ScoreMatcher.Version };
 
         [Fact]
         public void ShouldRefresh_ANeverSeenBook()
@@ -25,6 +25,22 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         public void ShouldRefresh_ByStateAndAgeInDays(MatchState state, double days, bool expected)
         {
             ScoreRefreshPlan.ShouldRefresh(At(state, TimeSpan.FromDays(days)), Now).Should().Be(expected);
+        }
+
+        [Fact]
+        public void ShouldRefresh_AMissOrErrorFromAnOlderMatcher_AtOnce()
+        {
+            var stale = At(MatchState.Unmatched, TimeSpan.FromMinutes(1));
+            stale.MatcherVersion = ScoreMatcher.Version - 1;
+            ScoreRefreshPlan.ShouldRefresh(stale, Now).Should().BeTrue("the new rules may match it now");
+
+            var unversioned = At(MatchState.Error, TimeSpan.FromMinutes(1));
+            unversioned.MatcherVersion = 0;
+            ScoreRefreshPlan.ShouldRefresh(unversioned, Now).Should().BeTrue("files written before versions existed count as oldest");
+
+            var match = At(MatchState.Matched, TimeSpan.FromMinutes(1));
+            match.MatcherVersion = ScoreMatcher.Version - 1;
+            ScoreRefreshPlan.ShouldRefresh(match, Now).Should().BeFalse("a verified match is not re-read for a rule change");
         }
 
         [Fact]
