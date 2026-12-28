@@ -45,6 +45,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         /// <summary>Gets or sets the last provider failure for this book ("Hardcover returned 401"), so a bad token is diagnosable from the dashboard; null when none.</summary>
         public string? LastError { get; set; }
 
+        /// <summary>Gets or sets the <see cref="ScoreMatcher.Version"/> that produced this verdict (0 for files written before versions existed).</summary>
+        public int MatcherVersion { get; set; }
+
         /// <summary>Gets or sets when this verdict was reached (UTC).</summary>
         public DateTimeOffset FetchedAt { get; set; }
     }

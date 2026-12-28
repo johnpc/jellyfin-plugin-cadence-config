@@ -4,7 +4,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
 {
     /// <summary>
     /// Decides which books a refresh run re-asks the providers about, so a daily run stays cheap: a match is
-    /// trusted for a week, a miss is retried after a day (catalogues grow), an error after an hour.
+    /// trusted for a week, a miss is retried after a day (catalogues grow), an error after an hour — and a miss
+    /// or error made by an older <see cref="ScoreMatcher.Version"/> is redone at once, so new matching rules
+    /// reach the library on the first refresh after a plugin update.
     /// </summary>
     public static class ScoreRefreshPlan
     {
@@ -24,6 +26,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         public static bool ShouldRefresh(BookScore? existing, DateTimeOffset now)
         {
             if (existing == null)
+            {
+                return true;
+            }
+
+            if (existing.State != MatchState.Matched && existing.MatcherVersion < ScoreMatcher.Version)
             {
                 return true;
             }

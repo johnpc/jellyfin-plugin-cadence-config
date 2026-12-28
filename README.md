@@ -268,7 +268,9 @@ head + author. A wrong score is worse than none: an unsure book shows nothing an
 
 The **"Refresh community book scores"** scheduled task runs daily (and from the dashboard's
 *Refresh scores now* button). It re-reads a matched book weekly, retries an unmatched one daily and a
-failed lookup hourly, so a steady library costs a handful of requests a day. Requests are spaced to
+failed lookup hourly, so a steady library costs a handful of requests a day — and after a plugin
+update that changes the matching rules, every unmatched or errored book is re-evaluated on the first
+refresh (each verdict records the matcher version that made it). Requests are spaced to
 about one per second per provider and a 429 pauses that provider for its `Retry-After` (default
 60 s). Verdicts are cached as JSON in `<data>/cadence-config/book-scores.json` — catalogue data, not
 plugin configuration.

@@ -48,6 +48,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             verdict.Url.Should().Be("https://x/Beloved");
             verdict.FetchedAt.Should().Be(Now);
             verdict.LastError.Should().BeNull();
+            verdict.MatcherVersion.Should().Be(ScoreMatcher.Version);
             openLibrary.Calls.Should().Be(0, "no need to ask the fallback");
         }
 

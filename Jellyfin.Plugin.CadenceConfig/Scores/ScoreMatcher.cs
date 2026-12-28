@@ -25,6 +25,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         /// <summary>Fewer ratings than this is noise (one reader's 3.0 on a box set), not a community score.</summary>
         public const int MinCount = 5;
 
+        /// <summary>Bumped whenever the matching rules change. A stored miss or error made by an OLDER matcher is re-evaluated on
+        /// the next refresh instead of waiting out its TTL, so a plugin update that learns new title shapes takes effect at once.</summary>
+        public const int Version = 3;
+
         private const double Exact = 1.0;
         private const double TailExact = 0.9;
         private const double HeadExact = 0.85;
