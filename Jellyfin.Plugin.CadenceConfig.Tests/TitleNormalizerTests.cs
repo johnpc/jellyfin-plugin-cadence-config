@@ -120,6 +120,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [InlineData("The Unselected Journals of Emma M. Lion, Vol. 3", 3)]
         [InlineData("The Unselected Journals of Emma M. Lion: Vol. 1: The Unselected Journals of Emma M. Lion, Book 1", 1)]
         [InlineData("Shōgun, Part One", 1)]
+        [InlineData("In Space, No One Can Hear You Scream", null)]
+        [InlineData("Dune, No. 3", 3)]
         [InlineData("Capital: A Critique of Political Economy, Volume 2", 2)]
         [InlineData("Oathbringer: Book Three of the Stormlight Archive", 3)]
         [InlineData("Beloved", null)]
@@ -135,13 +137,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             TitleNormalizer.Normalize("01 Spin").Should().Be("spin");
             TitleNormalizer.Normalize("1984").Should().Be("1984");
             TitleNormalizer.Normalize("Shōgun, Part One").Should().Be("shogun");
+            TitleNormalizer.Normalize("In Space, No One Can Hear You Scream").Should().Be("in space no one can hear you scream");
         }
 
         [Fact]
         public void LibraryAuthors_DropRolesAndNotes()
         {
             LibraryAuthors.Names("Neil Strauss - contributor, Kevin Hart").Should().Equal("Neil Strauss", "Kevin Hart");
-            LibraryAuthors.Surnames("Marcus Aurelius, Gregory Hays/Roger Davis (Narrator)").Should().Equal("aurelius", "hays", "davis");
+            LibraryAuthors.Surnames("Marcus Aurelius, Gregory Hays/Roger Davis (Narrator)").Should().Equal(new[] { "aurelius", "hays" }, "a narrator is not an author");
+            LibraryAuthors.Names("Neil Gaiman, Ray Porter - narrator, Jane Doe (Read by)").Should().Equal("Neil Gaiman");
             LibraryAuthors.Surnames("Philip K. Dick (Blade Runner)").Should().Equal("dick");
             LibraryAuthors.Surnames("Karl Marx, Paul North - editor, Paul Reitter - translator").Should().Equal("marx", "north", "reitter");
             LibraryAuthors.Names(null).Should().BeEmpty();

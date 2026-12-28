@@ -10,6 +10,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
     {
         private static readonly string[] Roles = { "contributor", "editor", "translator", "introduction", "narrator", "adaptation", "foreword", "afterword", "illustrator", "reader", "performer" };
 
+        /// <summary>Roles that read the book aloud rather than write it: a name carrying one of these is NOT an author
+        /// ("Roger Davis (Narrator)", "Ray Porter - narrator"), so a rated "Meditations" by some other Davis never agrees.</summary>
+        private static readonly string[] Voices = { "narrator", "narrated by", "reader", "read by", "performer", "performed by" };
+
         /// <summary>The comparable surname of an author ("Erich Maria Remarque" → "remarque"; "Ezra Klein, Derek Thompson" → "klein").</summary>
         /// <param name="author">The raw author (the first of a list is used).</param>
         /// <returns>The lower-case surname, or empty.</returns>
@@ -51,6 +55,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             var names = new List<string>();
             foreach (var part in author.Split(',', ';', '&', '/'))
             {
+                if (IsVoice(part))
+                {
+                    continue;
+                }
+
                 var name = TitleNormalizer.Parenthetical().Replace(part, " ");
                 var dash = name.IndexOf(" - ", StringComparison.Ordinal);
                 if (dash >= 0)
@@ -66,6 +75,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             }
 
             return names;
+        }
+
+        /// <summary>True when the entry's parenthetical or " - role" names a narrator, reader or performer.</summary>
+        private static bool IsVoice(string part)
+        {
+            var lower = part.ToLowerInvariant();
+            var dash = lower.IndexOf(" - ", StringComparison.Ordinal);
+            var role = dash >= 0 ? lower[(dash + 3)..] : string.Empty;
+            var paren = lower.IndexOf('(', StringComparison.Ordinal);
+            var note = paren >= 0 ? lower[(paren + 1)..] : string.Empty;
+            return Voices.Any(v => role.Trim().StartsWith(v, StringComparison.Ordinal) || note.TrimStart().StartsWith(v, StringComparison.Ordinal));
         }
     }
 }

@@ -199,7 +199,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         [GeneratedRegex(@"^([A-Z][\w.'’ -]*?)['’]s\s+", RegexOptions.CultureInvariant)]
         private static partial Regex Possessive();
 
-        [GeneratedRegex(@",\s*(book|vol\.?|volume|part|no\.?)\s*(" + NumberWords + @")\b[^,]*$", RegexOptions.IgnoreCase)]
+        [GeneratedRegex(@",\s*(book|vol\.?|volume|part|no\.)\s*(" + NumberWords + @")\b[^,]*$", RegexOptions.IgnoreCase)]
         private static partial Regex VolumeTail();
 
         // A blurb tail: "A Novel" / "An Ana and Din Mystery" (opens with a/an, ENDS in a genre word); a lone genre word ("Stories");

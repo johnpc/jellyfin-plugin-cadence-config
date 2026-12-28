@@ -43,7 +43,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             return index >= 0 ? index + 1 : null;
         }
 
-        [GeneratedRegex(@"\b(vol\.?|volume|book|part|no\.?)\s*(" + TitleNormalizer.NumberWords + @")\b", RegexOptions.IgnoreCase)]
+        [GeneratedRegex(@"\b(vol\.?|volume|book|part|no\.)\s*(" + TitleNormalizer.NumberWords + @")\b", RegexOptions.IgnoreCase)]
         private static partial Regex Volume();
     }
 }

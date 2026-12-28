@@ -177,7 +177,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [InlineData("Beloved", "beloved", "", false)]
         public void IsDerivative_FlagsCommentaryTitles(string candidate, string libraryKey, string surname, bool expected)
         {
-            ScoreMatcher.IsDerivative(libraryKey, surname, candidate).Should().Be(expected);
+            var surnames = surname.Length == 0 ? System.Array.Empty<string>() : new[] { surname };
+            ScoreMatcher.IsDerivative(libraryKey, surnames, new ScoreCandidate(candidate, System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(expected);
         }
 
         [Fact]
@@ -302,6 +303,27 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var flagged = new ScoreCandidate("Mistborn", new[] { "Brandon Sanderson" }, 4.9, 12, "u", null, null, IsCompilation: true, HasSeriesInfo: true);
             ScoreMatcher.Pick("Mistborn", "Brandon Sanderson", new[] { flagged }).Should().BeNull();
+        }
+
+        /// <summary>A blurb tail on the library side must not open the shared-head door to series siblings.</summary>
+        [Fact]
+        public void Pick_SharedHead_NeverTakesASeriesSibling_EvenWhenTheLibraryTailIsABlurb()
+        {
+            var secret = new ScoreCandidate("Mistborn: Secret History", new[] { "Brandon Sanderson" }, 4.3, 9000, "u/secret", "The Mistborn Saga", 3.5, false, true);
+            var final = new ScoreCandidate("Mistborn: The Final Empire", new[] { "Brandon Sanderson" }, 4.46, 5000, "u/final", "The Mistborn Saga", 1, false, true);
+
+            ScoreMatcher.Pick("Mistborn: Anniversary Edition", "Brandon Sanderson", new[] { secret, final }).Should().BeNull();
+            // A standalone work with the same head still matches (the nonfiction "Title: Subtitle" shape).
+            ScoreMatcher.Pick("Mistborn: Anniversary Edition", "Brandon Sanderson", new[] { Standalone("Mistborn: A Novel", "Brandon Sanderson", 4.4, 300) }).Should().NotBeNull();
+        }
+
+        [Fact]
+        public void Pick_NarratorsAreNotAuthors()
+        {
+            var davis = Hit("Meditations", "Roger Davis", 4.1, 40);
+            ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Gregory Hays/Roger Davis (Narrator)", new[] { davis }).Should().BeNull();
+            ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Ray Porter - narrator", new[] { Hit("Meditations", "Ray Porter", 4.1, 40) }).Should().BeNull();
+            ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Ray Porter - narrator", new[] { Hit("Meditations", "Marcus Aurelius", 4.17, 1100) }).Should().NotBeNull();
         }
     }
 }

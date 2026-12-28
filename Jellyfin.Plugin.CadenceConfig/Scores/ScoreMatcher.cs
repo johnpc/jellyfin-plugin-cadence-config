@@ -127,9 +127,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 return Prefix;
             }
 
-            // "Title: Subtitle" on both sides (or the hit is just the title) — only when the catalogue says the hit is standalone,
-            // so "The Wheel of Time: The Eye of the World" can never take a "The Wheel of Time: …" sibling or the series page.
-            if (headSubstantial && (key == keys.Head || candidateHead == keys.Head) && (keys.TailDescribes || candidate.KnownStandalone))
+            // "Title: Subtitle" on both sides (or the hit is just the title) — ONLY when the catalogue says the hit is standalone
+            // (no series, not a compilation). A blurb tail on the library side is not enough: "Mistborn: Anniversary Edition"
+            // must not take "Mistborn: Secret History", and "The Wheel of Time: The Eye of the World" never a sibling or the series page.
+            if (headSubstantial && (key == keys.Head || candidateHead == keys.Head) && candidate.KnownStandalone)
             {
                 return SharedHead;
             }
@@ -173,14 +174,6 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 (padded.Contains($" {surname} ", StringComparison.Ordinal) || padded.Contains($" {surname}s ", StringComparison.Ordinal))
                 && !libraryPadded.Contains($" {surname} ", StringComparison.Ordinal));
         }
-
-        /// <summary>Compatibility overload: one surname.</summary>
-        /// <param name="libraryKey">The library title, normalised.</param>
-        /// <param name="surname">The library author's surname, or empty.</param>
-        /// <param name="candidateTitle">The hit's raw title.</param>
-        /// <returns>True to refuse the hit.</returns>
-        public static bool IsDerivative(string libraryKey, string surname, string candidateTitle) =>
-            IsDerivative(libraryKey, surname.Length == 0 ? Array.Empty<string>() : new[] { surname }, new ScoreCandidate(candidateTitle, Array.Empty<string>(), null, 0, string.Empty));
 
         /// <summary>True when the hit is a split or fragment edition — "(3 of 3)", or a numbered ", Part 2" / ", Disc 4" / ", Vol. 3" when
         /// the library title states no volume of its own — and the library title is not.</summary>
