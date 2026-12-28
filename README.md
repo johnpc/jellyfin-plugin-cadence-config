@@ -27,7 +27,8 @@ each user would otherwise have to configure URLs by hand.
 This plugin fixes that by making the **Jellyfin server itself** the source of that config. Every
 client — web and native — already signs in to Jellyfin, so it just asks the server:
 
-- **`GET /Cadence/Config`** (authenticated) → the client's non-secret runtime config:
+- **`GET /Cadence/Config`** (authenticated) → the client's non-secret runtime config (plus `BookScores`,
+  see "Community book scores" below):
   - `MarlinUrl` — Meilisearch/marlin base URL for faster search (its `/search` is unauthenticated,
     so no token is needed or sent)
   - `SignupUrl` — optional sign-up link for the sign-in screen
@@ -204,6 +205,44 @@ aligned audio's total length differs from the Jellyfin book's by more than 3 s t
   positions or text.
 - Chapter text is third-party HTML from the user's own Storyteller; the Cadence client sanitizes it
   before rendering.
+
+## Community book scores
+
+Each audiobook on the Cadence Books list can show its average reader rating — "★ 4.3 · 12k" on the
+row, "★ 4.32 · 12,345 ratings on Hardcover" on the book's page. Goodreads has had no public API since
+2020, so the scores come from catalogues that do have one:
+
+1. **[Hardcover](https://hardcover.app)** when the admin has pasted a Hardcover API token into the
+   dashboard (free account → Settings → Hardcover API → New API Key; read-only scopes are enough).
+   Hardcover's terms allow showing aggregate data when it is labelled as Hardcover data — the client
+   always names the source next to the score and links it to the book's Hardcover page.
+2. **[Open Library](https://openlibrary.org)** otherwise, or when Hardcover has no confident match.
+   No key needed; counts are thinner for less popular books.
+
+Jellyfin audiobooks usually carry no ISBN, so books are matched by **title + author**: the title is
+normalised (parentheticals such as "(Unabridged)" or "(Series, Book 2)" dropped, a subtitle after
+":" tried as a second key, articles and punctuation ignored) and a hit counts only when the title
+matches exactly or as a word-boundary prefix of a multi-word title AND the author's surname agrees.
+A hit with no ratings never wins. A wrong score is worse than none, so an unsure book shows nothing
+and is listed under "Not found anywhere" on the dashboard.
+
+The **"Refresh community book scores"** scheduled task runs daily (and from the dashboard's
+*Refresh scores now* button). It re-reads a matched book weekly, retries an unmatched one daily and a
+failed lookup hourly, so a steady library costs a handful of requests a day. Requests are spaced to
+about one per second per provider and a 429 pauses that provider for its `Retry-After` (default
+60 s). Verdicts are cached as JSON in `<data>/cadence-config/book-scores.json` — catalogue data, not
+plugin configuration.
+
+| Field | Purpose |
+|-------|---------|
+| Show community book scores in Cadence | On by default. Off hides the feature in every client (`BookScores: false`). |
+| Hardcover API token | Optional. Stays on the server; only ever sent to `api.hardcover.app`. |
+
+| Endpoint | What it does |
+|----------|--------------|
+| `GET /Cadence/Books/Scores` | Any signed-in user. `{ UpdatedAt, Scores: [{ ItemId, Rating, Count, Source: "hardcover" \| "openlibrary", Url }] }`, one entry per PART of each matched book (the client looks a book up by its first part). 404 when the feature is off. |
+| `GET /Cadence/Books/Scores/Status` | Admins. `{ LastRun, Running, HardcoverConfigured, Matched, FromHardcover, Unmatched: [titles], Errors: [titles] }` — never the token. |
+| `POST /Cadence/Books/Scores/Refresh` | Admins. Starts a refresh in the background: 202 started · 409 already running · 404 feature off. |
 
 ## Install
 

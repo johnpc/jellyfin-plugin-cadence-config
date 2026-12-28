@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using FluentAssertions;
+using Jellyfin.Plugin.CadenceConfig.Scores;
+using Xunit;
+
+namespace Jellyfin.Plugin.CadenceConfig.Tests
+{
+    public class ScoreResolverTests
+    {
+        private static readonly DateTimeOffset Now = new(2026, 12, 28, 0, 0, 0, TimeSpan.Zero);
+        private static readonly string[] Parts = { "p1", "p2" };
+
+        private static ScoreCandidate Hit(string title, string author, int count = 10) => new(title, new[] { author }, 4.0, count, "https://x/" + title);
+
+        private static (IScoreProvider, ScoreThrottle) With(FakeProvider p) => (p, new ScoreThrottle(TimeSpan.Zero, () => Now, (_, _) => Task.CompletedTask));
+
+        private static Task<BookScore> Resolve(params FakeProvider[] providers)
+        {
+            var list = new List<(IScoreProvider, ScoreThrottle)>();
+            foreach (var p in providers)
+            {
+                list.Add(With(p));
+            }
+
+            return new ScoreResolver(list, () => Now).ResolveAsync("anchor", Parts, "Beloved", "Toni Morrison", CancellationToken.None);
+        }
+
+        [Fact]
+        public async Task TheFirstProviderWithAConfidentMatchWins()
+        {
+            var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = new[] { Hit("Beloved", "Toni Morrison", 500) } };
+            var openLibrary = new FakeProvider(ScoreSource.OpenLibrary) { Hits = new[] { Hit("Beloved", "Toni Morrison", 9) } };
+
+            var verdict = await Resolve(hardcover, openLibrary);
+
+            verdict.State.Should().Be(MatchState.Matched);
+            verdict.Source.Should().Be(ScoreSource.Hardcover);
+            verdict.Count.Should().Be(500);
+            verdict.BookKey.Should().Be("anchor");
+            verdict.PartIds.Should().Equal(Parts);
+            verdict.Title.Should().Be("Beloved");
+            verdict.Author.Should().Be("Toni Morrison");
+            verdict.Url.Should().Be("https://x/Beloved");
+            verdict.FetchedAt.Should().Be(Now);
+            openLibrary.Calls.Should().Be(0, "no need to ask the fallback");
+        }
+
+        [Fact]
+        public async Task FallsBackWhenTheFirstProviderHasNoConfidentMatch()
+        {
+            var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = new[] { Hit("Beloved", "Someone Else") } };
+            var openLibrary = new FakeProvider(ScoreSource.OpenLibrary) { Hits = new[] { Hit("Beloved", "Toni Morrison") } };
+
+            (await Resolve(hardcover, openLibrary)).Source.Should().Be(ScoreSource.OpenLibrary);
+        }
+
+        [Fact]
+        public async Task SkipsAnUnconfiguredProvider()
+        {
+            var hardcover = new FakeProvider(ScoreSource.Hardcover) { Configured = false, Hits = new[] { Hit("Beloved", "Toni Morrison") } };
+            var openLibrary = new FakeProvider(ScoreSource.OpenLibrary);
+
+            (await Resolve(hardcover, openLibrary)).State.Should().Be(MatchState.Unmatched);
+            hardcover.Calls.Should().Be(0);
+        }
+
+        [Fact]
+        public async Task AFailedProviderIsAnError_UnlessALaterOneMatches()
+        {
+            var failing = new FakeProvider(ScoreSource.Hardcover) { Failure = new ScoreProviderException("boom") };
+
+            (await Resolve(failing, new FakeProvider(ScoreSource.OpenLibrary))).State.Should().Be(MatchState.Error);
+            (await Resolve(failing, new FakeProvider(ScoreSource.OpenLibrary) { Hits = new[] { Hit("Beloved", "Toni Morrison") } })).State.Should().Be(MatchState.Matched);
+        }
+
+        [Fact]
+        public async Task A429PenalizesThatProviderOnly()
+        {
+            var delays = new List<TimeSpan>();
+            var throttle = new ScoreThrottle(TimeSpan.Zero, () => Now, (span, _) =>
+            {
+                delays.Add(span);
+                return Task.CompletedTask;
+            });
+            var limited = new FakeProvider(ScoreSource.Hardcover) { Failure = new ScoreProviderException("slow down", TimeSpan.FromSeconds(30)) };
+            var resolver = new ScoreResolver(new[] { (limited as IScoreProvider, throttle) }, () => Now);
+
+            (await resolver.ResolveAsync("a", Parts, "Beloved", "Toni Morrison", CancellationToken.None)).State.Should().Be(MatchState.Error);
+            await throttle.WaitAsync(CancellationToken.None);
+
+            delays.Should().Equal(TimeSpan.FromSeconds(30));
+        }
+
+        [Fact]
+        public async Task CancellationStopsTheRun()
+        {
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+            var resolver = new ScoreResolver(new[] { With(new FakeProvider(ScoreSource.OpenLibrary)) }, () => Now);
+
+            await resolver.Invoking(r => r.ResolveAsync("a", Parts, "B", "A", cts.Token)).Should().ThrowAsync<OperationCanceledException>();
+        }
+
+        private sealed class FakeProvider : IScoreProvider
+        {
+            public FakeProvider(ScoreSource source)
+            {
+                Source = source;
+            }
+
+            public ScoreSource Source { get; }
+
+            public bool Configured { get; init; } = true;
+
+            public IReadOnlyList<ScoreCandidate> Hits { get; init; } = Array.Empty<ScoreCandidate>();
+
+            public ScoreProviderException? Failure { get; init; }
+
+            public int Calls { get; private set; }
+
+            public bool IsConfigured => Configured;
+
+            public Task<IReadOnlyList<ScoreCandidate>> SearchAsync(string title, string author, CancellationToken cancellationToken)
+            {
+                Calls++;
+                return Failure != null ? Task.FromException<IReadOnlyList<ScoreCandidate>>(Failure) : Task.FromResult(Hits);
+            }
+        }
+    }
+}

@@ -34,7 +34,22 @@ namespace Jellyfin.Plugin.CadenceConfig.Configuration
             AppleMusicKeyId = string.Empty;
             AppleMusicPrivateKey = string.Empty;
             AppleMusicStorefront = "us";
+            BookScoresEnabled = true;
+            HardcoverApiToken = string.Empty;
         }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether community book scores (Hardcover / Open Library averages
+        /// on the Cadence Books list) are looked up and served. On by default; Open Library needs no key.
+        /// </summary>
+        public bool BookScoresEnabled { get; set; }
+
+        /// <summary>
+        /// Gets or sets the admin's Hardcover personal API token. With it set, scores come from Hardcover
+        /// first (Open Library stays the fallback). A server-side secret: used only to call api.hardcover.app,
+        /// never returned by any endpoint.
+        /// </summary>
+        public string HardcoverApiToken { get; set; }
 
         /// <summary>
         /// Gets or sets the Apple Developer team id. With the key id and private key set, the plugin reads
