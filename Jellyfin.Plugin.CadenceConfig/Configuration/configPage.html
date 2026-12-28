@@ -87,6 +87,28 @@
                         <input id="AppleMusicStorefront" name="AppleMusicStorefront" type="text" maxlength="2" is="emby-input" />
                         <div class="fieldDescription">Two-letter country code of the Apple Music catalog to read. Default us.</div>
                     </div>
+                    <h3>Community book scores</h3>
+                    <p class="fieldDescription">
+                        Shows each audiobook's average reader rating on the Cadence Books list. Scores come from
+                        <a is="emby-linkbutton" class="button-link" href="https://hardcover.app" target="_blank" rel="noopener">Hardcover</a>
+                        when an API token is set, otherwise from Open Library (no key needed). The source is named next to
+                        every score. The "Refresh community book scores" task runs daily; matched books are re-read weekly.
+                    </p>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="BookScoresEnabled" name="BookScoresEnabled" type="checkbox" is="emby-checkbox" />
+                            <span>Show community book scores in Cadence</span>
+                        </label>
+                    </div>
+                    <div class="inputContainer">
+                        <label for="HardcoverApiToken">Hardcover API token (optional):</label>
+                        <input id="HardcoverApiToken" name="HardcoverApiToken" type="password" is="emby-input" autocomplete="off" />
+                        <div class="fieldDescription">From hardcover.app → Settings → Hardcover API → New API Key (read-only scopes are enough). Stays on this server; it is only ever sent to api.hardcover.app.</div>
+                    </div>
+                    <p class="fieldDescription" id="BookScoresStatus">Loading score status…</p>
+                    <div style="margin-bottom: 1.5em;">
+                        <button is="emby-button" type="button" id="BookScoresRefresh" class="raised emby-button"><span>Refresh scores now</span></button>
+                    </div>
                     <h3>Storyteller (Whispersync + read-along)</h3>
                     <p class="fieldDescription">
                         Set up once, here. With a Storyteller URL and a Storyteller admin login saved, every
@@ -226,6 +248,36 @@
                 });
             }
 
+            function scoresCall(method, path) {
+                var options = { type: method, url: ApiClient.getUrl('Cadence/Books/Scores/' + path) };
+                if (method === 'GET') { options.dataType = 'json'; }
+                return ApiClient.ajax(options);
+            }
+
+            function renderScoresStatus(status) {
+                var el = page.querySelector('#BookScoresStatus');
+                var when = status.LastRun ? new Date(status.LastRun).toLocaleString() : 'never';
+                var text = (status.Running ? 'Refreshing now. ' : '') + 'Last run: ' + when + '. ' + status.Matched + ' book(s) scored'
+                    + (status.HardcoverConfigured ? ' (' + status.FromHardcover + ' from Hardcover)' : ' (Open Library only — add a Hardcover token for better coverage)') + '.';
+                if (status.Unmatched && status.Unmatched.length) { text += ' Not found anywhere: ' + status.Unmatched.join('; ') + '.'; }
+                if (status.Errors && status.Errors.length) { text += ' Lookup failed (will retry): ' + status.Errors.join('; ') + '.'; }
+                el.textContent = text;
+                if (status.Running) { window.setTimeout(loadScoresStatus, 5000); }
+            }
+
+            function loadScoresStatus() {
+                return scoresCall('GET', 'Status').then(renderScoresStatus, function () {
+                    page.querySelector('#BookScoresStatus').textContent = 'Could not load the score status (is the plugin up to date?).';
+                });
+            }
+
+            page.querySelector('#BookScoresRefresh').addEventListener('click', function () {
+                scoresCall('POST', 'Refresh').then(function () { window.setTimeout(loadScoresStatus, 1500); }, function (err) {
+                    var status = err && err.status;
+                    Dashboard.alert(status === 409 ? 'A refresh is already running.' : status === 404 ? 'Turn on community book scores and save first.' : 'Refresh failed (HTTP ' + status + ').');
+                });
+            });
+
             page.querySelector('#StorytellerAdminConnect').addEventListener('click', function () {
                 var username = page.querySelector('#StorytellerAdminUsername').value;
                 var password = page.querySelector('#StorytellerAdminPassword').value;
@@ -260,6 +312,8 @@
                         config.AppleMusicKeyId = page.querySelector('#AppleMusicKeyId').value.trim();
                         config.AppleMusicPrivateKey = page.querySelector('#AppleMusicPrivateKey').value.trim();
                         config.AppleMusicStorefront = page.querySelector('#AppleMusicStorefront').value.trim();
+                        config.BookScoresEnabled = page.querySelector('#BookScoresEnabled').checked;
+                        config.HardcoverApiToken = page.querySelector('#HardcoverApiToken').value.trim();
 
                         ApiClient.updatePluginConfiguration(CadenceConfig.pluginUniqueId, config).then(function (result) {
                             Dashboard.processPluginConfigurationUpdateResult(result);
@@ -287,7 +341,10 @@
                     page.querySelector('#StorytellerUrl').value = config.StorytellerUrl || '';
                     page.querySelector('#StorytellerSyncIntervalMinutes').value = config.StorytellerSyncIntervalMinutes || 5;
                     page.querySelector('#StorytellerAdminUsername').value = config.StorytellerAdminUsername || '';
+                    page.querySelector('#BookScoresEnabled').checked = config.BookScoresEnabled !== false;
+                    page.querySelector('#HardcoverApiToken').value = config.HardcoverApiToken || '';
                     loadUsers();
+                    loadScoresStatus();
                     Dashboard.hideLoadingMsg();
                 });
             });

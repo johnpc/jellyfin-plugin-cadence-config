@@ -6,6 +6,7 @@ using Jellyfin.Plugin.CadenceConfig.Covers;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
 using Jellyfin.Plugin.CadenceConfig.Grab;
 using Jellyfin.Plugin.CadenceConfig.Ratings;
+using Jellyfin.Plugin.CadenceConfig.Scores;
 using Jellyfin.Plugin.CadenceConfig.Storyteller;
 using Jellyfin.Plugin.CadenceConfig.Sync;
 using MediaBrowser.Common.Configuration;
@@ -81,6 +82,19 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
             serviceCollection.AddSingleton(sp => new BookRatingsService(
                 sp.GetRequiredService<IBookRatingRepository>(),
                 () => DateTimeOffset.UtcNow));
+
+            // Community book scores: Hardcover (admin token, read per call) then Open Library, each spaced
+            // to about one request a second, verdicts cached as JSON under the server's data directory.
+            serviceCollection.AddSingleton(sp => new BookScoreStore(
+                System.IO.Path.Combine(sp.GetRequiredService<IApplicationPaths>().DataPath, "cadence-config", "book-scores.json")));
+            serviceCollection.AddSingleton(sp => new ScoreResolver(
+                new (IScoreProvider, ScoreThrottle)[]
+                {
+                    (new HardcoverProvider(sp.GetRequiredService<IHttpClientFactory>(), () => Plugin.GetConfiguration().HardcoverApiToken), ScoreThrottle.RealTime(TimeSpan.FromSeconds(1.1))),
+                    (new OpenLibraryProvider(sp.GetRequiredService<IHttpClientFactory>()), ScoreThrottle.RealTime(TimeSpan.FromSeconds(1))),
+                },
+                () => DateTimeOffset.UtcNow));
+            serviceCollection.AddSingleton<ScoreRefreshService>();
         }
     }
 }

@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Jellyfin.Plugin.CadenceConfig.Scores
+{
+    /// <summary>
+    /// Asks the providers, in order, for one book and returns the verdict: the first provider with a
+    /// confident, rated match wins; when every configured provider misses the book is unmatched; a
+    /// provider failure (network, 429) is an error unless a later provider still matches. Each provider
+    /// is asked by title alone first — appending the author makes catalogue search rank commentary that
+    /// NAMES the author ("Toni Morrison's Beloved") above the book — and by title + author only when the
+    /// first page had no confident match. Each provider has its own throttle. No Jellyfin here.
+    /// </summary>
+    public sealed class ScoreResolver
+    {
+        private readonly IReadOnlyList<(IScoreProvider Provider, ScoreThrottle Throttle)> _providers;
+        private readonly Func<DateTimeOffset> _clock;
+
+        /// <summary>Initializes a new instance of the <see cref="ScoreResolver"/> class.</summary>
+        /// <param name="providers">The providers in preference order, each with its throttle.</param>
+        /// <param name="clock">Supplies the current time.</param>
+        public ScoreResolver(IReadOnlyList<(IScoreProvider Provider, ScoreThrottle Throttle)> providers, Func<DateTimeOffset> clock)
+        {
+            _providers = providers;
+            _clock = clock;
+        }
+
+        /// <summary>Resolves one book.</summary>
+        /// <param name="bookKey">The anchor item id.</param>
+        /// <param name="partIds">Every part's item id.</param>
+        /// <param name="title">The library title.</param>
+        /// <param name="author">The library author, or empty.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The verdict, stamped now.</returns>
+        public async Task<BookScore> ResolveAsync(string bookKey, IReadOnlyList<string> partIds, string title, string author, CancellationToken cancellationToken)
+        {
+            string? lastError = null;
+            foreach (var (provider, throttle) in _providers.Where(p => p.Provider.IsConfigured))
+            {
+                try
+                {
+                    var match = await MatchAsync(provider, throttle, title, author, cancellationToken).ConfigureAwait(false);
+                    if (match != null)
+                    {
+                        return Verdict(bookKey, partIds, title, author, MatchState.Matched, provider.Source, match, null);
+                    }
+                }
+                catch (ScoreProviderException ex)
+                {
+                    lastError = $"{provider.Source}: {ex.Message}";
+                    if (ex.RetryAfter != null)
+                    {
+                        throttle.Penalize(ScoreThrottle.BackoffFor(ex.RetryAfter));
+                    }
+                }
+            }
+
+            return Verdict(bookKey, partIds, title, author, lastError != null ? MatchState.Error : MatchState.Unmatched, null, null, lastError);
+        }
+
+        /// <summary>One provider's best confident hit: the title-only page, then the title + author page.</summary>
+        private static async Task<ScoreCandidate?> MatchAsync(IScoreProvider provider, ScoreThrottle throttle, string title, string author, CancellationToken cancellationToken)
+        {
+            // Ask with the cleaned title (no parenthetical, no ", Book N" — Open Library returns NOTHING for the raw
+            // form) but match against the original title's keys.
+            var searchTitle = TitleNormalizer.SearchTitle(title);
+            var queries = string.IsNullOrWhiteSpace(author) ? new[] { string.Empty } : new[] { string.Empty, author };
+            foreach (var query in queries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
+                var hits = await provider.SearchAsync(searchTitle, query, cancellationToken).ConfigureAwait(false);
+                var match = ScoreMatcher.Pick(title, author, hits);
+                if (match != null)
+                {
+                    return match;
+                }
+            }
+
+            return null;
+        }
+
+        private BookScore Verdict(string bookKey, IReadOnlyList<string> partIds, string title, string author, MatchState state, ScoreSource? source, ScoreCandidate? match, string? lastError)
+        {
+            return new BookScore
+            {
+                BookKey = bookKey,
+                PartIds = partIds,
+                Title = title,
+                Author = author,
+                State = state,
+                Source = source,
+                Rating = match?.Rating ?? 0,
+                Count = match?.Count ?? 0,
+                Url = match?.Url ?? string.Empty,
+                SeriesName = match?.SeriesName,
+                SeriesPosition = match?.SeriesPosition,
+                LastError = lastError,
+                FetchedAt = _clock(),
+            };
+        }
+    }
+}

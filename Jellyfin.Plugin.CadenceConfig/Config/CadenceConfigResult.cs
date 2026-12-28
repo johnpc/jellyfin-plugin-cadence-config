@@ -85,6 +85,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Config
         public bool BookRatings => true;
 
         /// <summary>
+        /// Gets or sets a value indicating whether <c>GET /Cadence/Books/Scores</c> serves community book
+        /// scores (the admin left the feature on). The client then shows a rating on each book; whether a
+        /// Hardcover token is set is NOT exposed — the source is named per score instead.
+        /// </summary>
+        public bool BookScores { get; set; }
+
+        /// <summary>
         /// Builds the client-facing config from the plugin configuration, deliberately omitting every
         /// API key and only surfacing a boolean for whether the Lidarr proxy is usable.
         /// </summary>
@@ -103,6 +110,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Config
                 AppleMusicImport = AppleMusicCredentials.FromConfiguration(config).IsComplete,
                 MusicGrabberUrl = config.MusicGrabberUrl ?? string.Empty,
                 Storyteller = !string.IsNullOrWhiteSpace(config.StorytellerUrl),
+                BookScores = config.BookScoresEnabled,
             };
         }
     }

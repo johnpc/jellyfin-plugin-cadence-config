@@ -173,5 +173,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             result.BookRatings.Should().BeTrue();
             JsonSerializer.Serialize(result).Should().Contain("\"BookRatings\":true");
         }
+
+        [Fact]
+        public void FromConfiguration_BookScoresFollowsTheSwitch_AndNeverExposesTheHardcoverToken()
+        {
+            CadenceConfigResult.FromConfiguration(new PluginConfiguration()).BookScores.Should().BeTrue("on by default — Open Library needs no key");
+            CadenceConfigResult.FromConfiguration(new PluginConfiguration { BookScoresEnabled = false, HardcoverApiToken = "hc_secret" }).BookScores.Should().BeFalse();
+
+            var json = JsonSerializer.Serialize(CadenceConfigResult.FromConfiguration(new PluginConfiguration { HardcoverApiToken = "hc_secret" }));
+            json.Should().NotContain("hc_secret").And.NotContain("Hardcover");
+        }
     }
 }
