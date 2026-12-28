@@ -241,24 +241,30 @@ row, "★ 4.3 · 12,345 ratings on Hardcover" on the book's page. Goodreads has 
 2. **[Open Library](https://openlibrary.org)** otherwise, or when Hardcover has no confident match.
    No key needed; counts are thinner for less popular books.
 
-Jellyfin audiobooks usually carry no ISBN, so books are matched by **title + author**. A hit counts
-only when its normalised title equals the library title; or equals the part AFTER a ":" subtitle
-("The Wheel of Time: The Eye of the World" → "The Eye of the World"); or — only when the part after the
-colon is a blurb such as "A Novel" / "An Ana and Din Mystery" / "…, Book 2" — equals the part BEFORE it;
-or is the hit's own head before a real subtitle separator ("All Quiet on the Western Front: A Novel").
-Parentheticals ("(Unabridged)", "(Series, Book 2)") and ", Book N" tails are dropped from the search query
-and ignored in matching, as are articles and punctuation.
-On top of that the author's surname must appear among the hit's authors, the hit needs at least **5
-ratings**, a hit shorter than the library title never matches by prefix (that is the series page or a
-parent work), a head or tail shorter than six letters never stands alone ("Dune: House Atreides" never
-inherits "Dune"), and hits that read as commentary or collections — "Summary and Analysis of … by Andy
-Weir", "Toni Morrison's Beloved", "Study Guide to …", "Box Set", "Books 1-3", "A / B / C" — are refused
-unless the library title says the same. Live Hardcover searches rank exactly such commentary above the
-novels, and appending the author to the query makes it worse, so each provider is asked by title alone
-first and by title + author second. A wrong score is worse than none: an unsure book shows nothing and
-is listed under "Not found anywhere" on the dashboard. Known limitation: a library title that IS a
-catalogue bundle's title ("Mistborn" → Open Library's three-book ebundle, 12 ratings) cannot be told apart
-by title alone; the dashboard list is the place to spot it.
+Jellyfin audiobooks usually carry no ISBN, so books are matched by **title + author**. First the
+library title is cleaned of its own noise: a leading track number ("01 Spin"), a trailing " - Author"
+or leading "Author's " that names the book's own author, parentheticals ("(Unabridged)"), ", Book N"
+tails. Then a hit counts only when its normalised title equals the library title; or equals the part
+AFTER a ":" subtitle when that part is a book ("The Wheel of Time: The Eye of the World"); or equals
+the part BEFORE it when the part after is a blurb or edition note ("A Novel", "Mistborn, Book 1",
+"Penguin Classics", "International Edition", "A New Translation", "Stories"); or is the swapped
+catalogue shape "Series: Title"; or the library title is the hit's own head before a real subtitle
+separator; or the two share a head ("Atomic Habits: Tiny Changes…" vs "Atomic habits: An Easy &
+Proven Way…") **and Hardcover says the hit is standalone** — not a compilation, in no series — so a
+series page or a sibling can never score a book. On top of that: any of the library's authors must
+appear among the hit's authors (roles like "- editor" are dropped; with no author at all only the
+whole title counts, unless the title's tail IS the hit's author — "Night Road - Kristin Hannah");
+the hit needs at least **5 ratings**; volume numbers must agree when both sides state one ("Vol. 3");
+a hit shorter than the library title never matches by prefix; a head or tail under six letters never
+stands alone ("Dune: House Atreides" never inherits "Dune"); a head that is the author's own name is a
+compilation ("Albert Camus: The Plague, The Outsider & More"); and hits that read as commentary,
+collections, Hardcover-flagged compilations or split editions — "Summary and Analysis of … by Andy
+Weir", "Toni Morrison's Beloved", "Study Guide to …", "Box Set", "(3 of 3)", "A / B / C" — are
+refused. Live Hardcover searches rank exactly such commentary above the novels, so each provider is
+asked by the cleaned title, then title + author, then (for "Title: Long Subtitle") the bare head and
+head + author. A wrong score is worse than none: an unsure book shows nothing and is listed under
+"Not found anywhere" on the dashboard. Known limitation: a library title that IS a bundle's title
+("Mistborn" → Open Library's three-book ebundle) cannot be told apart by title alone.
 
 The **"Refresh community book scores"** scheduled task runs daily (and from the dashboard's
 *Refresh scores now* button). It re-reads a matched book weekly, retries an unmatched one daily and a

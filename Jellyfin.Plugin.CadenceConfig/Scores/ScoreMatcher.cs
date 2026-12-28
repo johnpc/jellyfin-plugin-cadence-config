@@ -9,15 +9,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
     /// Picks the one provider hit that IS the library's book, or nothing. Conservative on purpose: a
     /// wrong score on a book is worse than no score. A hit matches when its normalised title equals the
     /// library title (1.0); or equals the title's tail when that tail is a book, not a blurb (0.9, "Series: Book");
-    /// or — only when the tail IS a blurb such as "A Novel" / "Mistborn, Book 1" — its head (0.85); or is the
-    /// swapped shape "Series: Title" of a library "Title: Series, Book N" (0.85); or is the hit's own head before a
-    /// real subtitle separator ("All Quiet on the Western Front: A Novel", 0.8). Split editions ("(3 of 3)",
-    /// ", Part 2") are refused. A head or tail counts only when it is substantial (two words or six
-    /// letters), so "Dune: House Atreides" never inherits Frank Herbert's "Dune", and a series page never
-    /// scores one of its books. The author surname must agree (without a library
-    /// author only the whole title will do), the hit needs at least <see cref="MinCount"/> ratings, and hits
-    /// that read as commentary or collections — "Summary and Analysis of … by Andy Weir", "Toni Morrison's
-    /// Beloved", "Box Set", "Books 1-3", "A / B / C" — are refused unless the library title says the same.
+    /// or — when the tail IS a blurb such as "A Novel" / "Mistborn, Book 1" / "Penguin Classics" — its head (0.85);
+    /// or is the swapped shape "Series: Title" of a library "Title: Series, Book N" (0.85); or the library title is
+    /// the hit's own head before a real subtitle separator ("All Quiet on the Western Front: A Novel", 0.8); or the
+    /// two share a head ("Atomic Habits: Tiny Changes…" vs "Atomic habits: An Easy &amp; Proven Way…") when the
+    /// catalogue KNOWS the hit is a standalone work — not a compilation, in no series — so a series page can never
+    /// score one of its books (0.8). The author's surname must agree (any library author vs any hit author; without
+    /// a library author only the whole title will do, unless the title's tail IS the hit's author — "Night Road -
+    /// Kristin Hannah"), the hit needs at least <see cref="MinCount"/> ratings, volume numbers must agree when both
+    /// state one, and hits that read as commentary, collections, compilations or split editions are refused.
     /// Among matches the highest title score wins, then the one with the most ratings.
     /// </summary>
     public static class ScoreMatcher
@@ -30,9 +30,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         private const double HeadExact = 0.85;
         private const double Swapped = 0.85;
         private const double Prefix = 0.8;
+        private const double SharedHead = 0.8;
 
-        // "The Final Empire (3 of 3)", "Dune, Part 2", "…, Disc 4": a split or fragment edition, not the book.
-        private static readonly Regex Fragment = new(@"\(\s*\d+\s+of\s+\d+\s*\)|,\s*(part|vol\.?|volume|disc)\s*\d+\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        // "The Final Empire (3 of 3)": a split edition, never the book.
+        private static readonly Regex SplitEdition = new(@"\(\s*\d+\s+of\s+\d+\s*\)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // "Dune, Part 2", "…, Disc 4", "…, Vol. 3": a numbered part — a fragment unless the library title states a volume too
+        // (then the numbers must agree, see VolumesDisagree).
+        private static readonly Regex NumberedPart = new(@",\s*(part|vol\.?|volume|disc)\s*(" + TitleNormalizer.NumberWords + @")\b\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         private static readonly string[] DerivativeMarkers =
         {
@@ -42,19 +47,31 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
 
         /// <summary>Chooses the hit that is the book.</summary>
         /// <param name="title">The library title.</param>
-        /// <param name="author">The library author, or empty.</param>
+        /// <param name="author">The library author field, or empty.</param>
         /// <param name="candidates">The provider's hits.</param>
         /// <returns>The match, or null when no hit is confident.</returns>
         public static ScoreCandidate? Pick(string title, string? author, IEnumerable<ScoreCandidate> candidates)
         {
-            var keys = TitleNormalizer.Keys(title);
-            var surname = TitleNormalizer.Surname(author);
+            var keys = TitleNormalizer.Keys(title, author);
+            var surnames = LibraryAuthors.Surnames(author);
+            var authorNames = LibraryAuthors.Names(author).Select(TitleNormalizer.Normalize).ToList();
+
+            // "Albert Camus: The Plague, The Outsider & More" — a head that is the author's name titles a compilation, not a book.
+            if (keys.Head.Length > 0 && authorNames.Contains(keys.Head, StringComparer.Ordinal))
+            {
+                keys = keys with { Head = string.Empty };
+            }
+
+            var libraryTitle = TitleNormalizer.LibraryTitle(title, author);
+            var libraryVolume = VolumeNumbers.Of(libraryTitle);
             ScoreCandidate? best = null;
             var bestScore = 0.0;
             foreach (var candidate in candidates)
             {
-                var score = TitleScore(keys, candidate.Title);
-                if (score < Prefix || !Rated(candidate) || !AuthorAgrees(surname, candidate, score) || IsDerivative(keys.Full, surname, candidate.Title) || IsFragment(title, candidate.Title))
+                var score = TitleScore(keys, candidate);
+                var agrees = surnames.Count == 0 ? AuthorlessAgrees(keys, candidate, ref score) : AuthorAgrees(surnames, candidate);
+                if (score < Prefix || !Rated(candidate) || !agrees || IsDerivative(keys.Full, surnames, candidate)
+                    || IsFragment(libraryTitle, candidate.Title) || VolumesDisagree(libraryVolume, candidate.Title))
                 {
                     continue;
                 }
@@ -69,13 +86,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             return best;
         }
 
-        /// <summary>How well a hit's title fits the library title: 1 whole-title match, 0.9 the tail, 0.85 the head, 0.8 the hit extends the whole title by a subtitle, else 0.</summary>
+        /// <summary>How well a hit fits the library title: 1 whole-title match, 0.9 the tail (a book inside "Series: Book"), 0.85 the head
+        /// when the tail is a blurb, 0.85 the swapped "Series: Title", 0.8 the library title is the hit's head, 0.8 shared heads on a
+        /// known-standalone hit, else 0.</summary>
         /// <param name="keys">The library title's keys.</param>
-        /// <param name="candidateTitle">The hit's raw title.</param>
+        /// <param name="candidate">The hit.</param>
         /// <returns>The score.</returns>
-        public static double TitleScore(TitleKeys keys, string candidateTitle)
+        public static double TitleScore(TitleKeys keys, ScoreCandidate candidate)
         {
-            var key = TitleNormalizer.Normalize(candidateTitle);
+            var key = TitleNormalizer.Normalize(candidate.Title);
             if (key.Length == 0 || keys.Full.Length == 0)
             {
                 return 0;
@@ -86,48 +105,57 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 return Exact;
             }
 
-            // "Series: Book" — the tail is the book; but when the tail is a blurb ("…: Mistborn, Book 1", "…: A Novel")
-            // it names the series or the format, and a hit equal to it is the series page or a bundle, never the book.
+            var headSubstantial = keys.Head.Length > 0 && IsSubstantial(keys.Head);
             if (keys.Tail.Length > 0 && key == keys.Tail && !keys.TailDescribes && IsSubstantial(keys.Tail))
             {
                 return TailExact;
             }
 
-            // The head stands for the book only when the tail is a blurb ("A Drop of Corruption: An Ana and Din Mystery");
-            // in "The Wheel of Time: The Eye of the World" the head is the SERIES and its page must not score the book.
-            if (keys.Head.Length > 0 && key == keys.Head && keys.TailDescribes && IsSubstantial(keys.Head))
+            if (headSubstantial && key == keys.Head && keys.TailDescribes)
             {
                 return HeadExact;
             }
 
-            // Swapped order: library "The Final Empire: Mistborn, Book 1" vs catalogue "Mistborn: The Final Empire".
-            if (keys.Head.Length > 0 && keys.Tail.Length > 0 && IsSubstantial(keys.Head)
-                && TitleNormalizer.CandidateTail(candidateTitle) == keys.Head && TitleNormalizer.CandidateHead(candidateTitle) == keys.Tail)
+            if (headSubstantial && keys.Tail.Length > 0 && TitleNormalizer.CandidateTail(candidate.Title) == keys.Head && TitleNormalizer.CandidateHead(candidate.Title) == keys.Tail)
             {
                 return Swapped;
             }
 
-            // Only a LONGER hit may match by prefix, and only when the library title is the hit's OWN head before a
-            // real subtitle separator ("…: A Novel", "…, Being the First Part"). A bare continuation ("Harry Potter"
-            // → "Harry Potter and the Philosopher's Stone") is another work; a shorter hit is the series or a parent.
-            return IsSubstantial(keys.Full) && TitleNormalizer.CandidateHead(candidateTitle) == keys.Full ? Prefix : 0;
+            var candidateHead = TitleNormalizer.CandidateHead(candidate.Title);
+            if (IsSubstantial(keys.Full) && candidateHead == keys.Full)
+            {
+                return Prefix;
+            }
+
+            // "Title: Subtitle" on both sides (or the hit is just the title) — only when the catalogue says the hit is standalone,
+            // so "The Wheel of Time: The Eye of the World" can never take a "The Wheel of Time: …" sibling or the series page.
+            if (headSubstantial && (key == keys.Head || candidateHead == keys.Head) && (keys.TailDescribes || candidate.KnownStandalone))
+            {
+                return SharedHead;
+            }
+
+            return 0;
         }
 
-        /// <summary>True when a hit's title reads as commentary on, or a collection containing, the book rather than the book:
-        /// it carries a derivative marker ("summary", "box set", …), joins several works with " / ", or names the author
-        /// ("… by Andy Weir", "Toni Morrison's Beloved") when the library title does none of that.</summary>
+        /// <summary>True when a hit's title reads as commentary on, or a collection containing, the book rather than the book — or the
+        /// catalogue flags it as a compilation.</summary>
         /// <param name="libraryKey">The library title, normalised.</param>
-        /// <param name="surname">The library author's surname, or empty.</param>
-        /// <param name="candidateTitle">The hit's raw title.</param>
+        /// <param name="surnames">The library authors' surnames.</param>
+        /// <param name="candidate">The hit.</param>
         /// <returns>True to refuse the hit.</returns>
-        public static bool IsDerivative(string libraryKey, string surname, string candidateTitle)
+        public static bool IsDerivative(string libraryKey, IReadOnlyList<string> surnames, ScoreCandidate candidate)
         {
-            var key = TitleNormalizer.Normalize(candidateTitle);
+            if (candidate.IsCompilation == true)
+            {
+                return true;
+            }
+
+            var key = TitleNormalizer.Normalize(candidate.Title);
             var padded = $" {key} ";
             var libraryPadded = $" {libraryKey} ";
 
             // "Project Hail Mary / Artemis / The Martian" is several works, whatever its ratings say.
-            if (candidateTitle.Contains('/', StringComparison.Ordinal) && !candidateTitle.Contains("//", StringComparison.Ordinal) && !libraryKey.Contains('/', StringComparison.Ordinal))
+            if (candidate.Title.Contains('/', StringComparison.Ordinal) && !candidate.Title.Contains("//", StringComparison.Ordinal) && !libraryKey.Contains('/', StringComparison.Ordinal))
             {
                 return true;
             }
@@ -140,29 +168,67 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 }
             }
 
-            // The possessive survives normalisation as a trailing s ("toni morrisons beloved").
-            return surname.Length > 0
-                && (padded.Contains($" {surname} ", StringComparison.Ordinal) || padded.Contains($" {surname}s ", StringComparison.Ordinal))
-                && !libraryPadded.Contains($" {surname} ", StringComparison.Ordinal);
+            // "Toni Morrison's Beloved", "… by Andy Weir" — the possessive survives normalisation as a trailing s.
+            return surnames.Any(surname =>
+                (padded.Contains($" {surname} ", StringComparison.Ordinal) || padded.Contains($" {surname}s ", StringComparison.Ordinal))
+                && !libraryPadded.Contains($" {surname} ", StringComparison.Ordinal));
         }
 
-        /// <summary>True when the hit is a split or fragment edition ("(3 of 3)", ", Part 2", ", Disc 4") and the library title is not.</summary>
+        /// <summary>Compatibility overload: one surname.</summary>
+        /// <param name="libraryKey">The library title, normalised.</param>
+        /// <param name="surname">The library author's surname, or empty.</param>
+        /// <param name="candidateTitle">The hit's raw title.</param>
+        /// <returns>True to refuse the hit.</returns>
+        public static bool IsDerivative(string libraryKey, string surname, string candidateTitle) =>
+            IsDerivative(libraryKey, surname.Length == 0 ? Array.Empty<string>() : new[] { surname }, new ScoreCandidate(candidateTitle, Array.Empty<string>(), null, 0, string.Empty));
+
+        /// <summary>True when the hit is a split or fragment edition — "(3 of 3)", or a numbered ", Part 2" / ", Disc 4" / ", Vol. 3" when
+        /// the library title states no volume of its own — and the library title is not.</summary>
         /// <param name="libraryTitle">The raw library title.</param>
         /// <param name="candidateTitle">The hit's raw title.</param>
         /// <returns>True to refuse the hit.</returns>
-        public static bool IsFragment(string libraryTitle, string candidateTitle) =>
-            Fragment.IsMatch(candidateTitle) && !Fragment.IsMatch(libraryTitle);
+        public static bool IsFragment(string libraryTitle, string candidateTitle)
+        {
+            if (SplitEdition.IsMatch(candidateTitle) && !SplitEdition.IsMatch(libraryTitle))
+            {
+                return true;
+            }
+
+            return NumberedPart.IsMatch(candidateTitle) && VolumeNumbers.Of(libraryTitle) == null;
+        }
+
+        private static bool VolumesDisagree(int? libraryVolume, string candidateTitle)
+        {
+            var candidateVolume = VolumeNumbers.Of(candidateTitle);
+            return libraryVolume != null && candidateVolume != null && libraryVolume != candidateVolume;
+        }
 
         private static bool Rated(ScoreCandidate c) => c.Rating is > 0 && c.Count >= MinCount;
 
-        private static bool AuthorAgrees(string surname, ScoreCandidate candidate, double titleScore)
+        private static bool AuthorAgrees(IReadOnlyList<string> surnames, ScoreCandidate candidate)
         {
-            if (surname.Length == 0)
+            var tokens = candidate.Authors.SelectMany(a => TitleNormalizer.Normalize(a).Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToHashSet(StringComparer.Ordinal);
+            return surnames.Any(tokens.Contains);
+        }
+
+        /// <summary>Without a library author only the whole title counts — unless the title's tail IS one of the hit's authors
+        /// ("Night Road - Kristin Hannah" with no AlbumArtist), in which case the head is the title and the author agrees.</summary>
+        private static bool AuthorlessAgrees(TitleKeys keys, ScoreCandidate candidate, ref double score)
+        {
+            if (score >= Exact)
             {
-                return titleScore >= Exact;
+                return true;
             }
 
-            return candidate.Authors.Any(a => TitleNormalizer.Normalize(a).Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(surname, StringComparer.Ordinal));
+            if (keys.Tail.Length > 0 && keys.Head.Length > 0 && IsSubstantial(keys.Head)
+                && candidate.Authors.Any(a => TitleNormalizer.Normalize(a) == keys.Tail)
+                && TitleNormalizer.Normalize(candidate.Title) == keys.Head)
+            {
+                score = HeadExact;
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>A key worth matching on its own: two or more words, or six or more letters ("beloved" yes, "dune" no).</summary>

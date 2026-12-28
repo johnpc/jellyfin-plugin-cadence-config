@@ -26,7 +26,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             var hits = HardcoverProvider.Parse(Body);
 
             hits.Should().HaveCount(3);
-            hits[0].Should().BeEquivalentTo(new ScoreCandidate("Project Hail Mary", new[] { "Andy Weir" }, 4.48, 21345, "https://hardcover.app/books/project-hail-mary"));
+            hits[0].Should().BeEquivalentTo(new ScoreCandidate("Project Hail Mary", new[] { "Andy Weir" }, 4.48, 21345, "https://hardcover.app/books/project-hail-mary", HasSeriesInfo: true));
+            hits[0].IsCompilation.Should().BeNull("the trimmed body carries no compilation flag");
             hits[0].SeriesName.Should().BeNull("no series on the hit");
             hits[1].Count.Should().Be(30000);
             hits[1].SeriesName.Should().Be("Weirverse", "series_names is the fallback when nothing is featured");

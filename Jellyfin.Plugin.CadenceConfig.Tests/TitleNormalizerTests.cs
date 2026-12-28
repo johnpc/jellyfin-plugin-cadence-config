@@ -51,6 +51,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [InlineData("His Dark Materials: The Book of Dust", false)]
         [InlineData("The Wheel of Time: The Eye of the World", false)]
         [InlineData("Dune: House Atreides", false)]
+        [InlineData("Letters from a Stoic: Penguin Classics", true)]
+        [InlineData("Meditations - A New Translation", true)]
+        [InlineData("The Stranger: International Edition", true)]
+        [InlineData("Good Omens: A Full Cast Production (Unabridged)", true)]
+        [InlineData("Exhalation: Stories", true)]
+        [InlineData("The Man Who Mistook His Wife for a Hat: and Other Clinical Tales", true)]
+        [InlineData("Atomic Habits: Tiny Changes, Remarkable Results", false)]
         public void Keys_TailDescribes_OnlyForBlurbsAndEditions(string title, bool describes)
         {
             TitleNormalizer.Keys(title).TailDescribes.Should().Be(describes);
@@ -75,13 +82,69 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
 
         [Theory]
         [InlineData("Harry Potter and the Sorcerer's Stone, Book 1", "Harry Potter and the Sorcerer's Stone")]
-        [InlineData("A Drop of Corruption: An Ana and Din Mystery (Shadow of the Leviathan, Book 2)", "A Drop of Corruption: An Ana and Din Mystery")]
-        [InlineData("Oathbringer: Book Three of the Stormlight Archive", "Oathbringer: Book Three of the Stormlight Archive")]
+        [InlineData("A Drop of Corruption: An Ana and Din Mystery (Shadow of the Leviathan, Book 2)", "A Drop of Corruption")]
+        [InlineData("Oathbringer: Book Three of the Stormlight Archive", "Oathbringer")]
+        [InlineData("The Stranger: International Edition", "The Stranger")]
+        [InlineData("The Wheel of Time: The Eye of the World", "The Wheel of Time: The Eye of the World")]
+        [InlineData("01 Spin", "Spin")]
+        [InlineData("Shōgun, Part One", "Shōgun")]
         [InlineData("  Beloved  ", "Beloved")]
         [InlineData("(Unabridged)", "(Unabridged)")]
         public void SearchTitle_DropsParentheticalsAndVolumeTails_ButNeverGoesEmpty(string title, string expected)
         {
             TitleNormalizer.SearchTitle(title).Should().Be(expected);
+        }
+
+        [Theory]
+        [InlineData("Night Road - Kristin Hannah", "", "Night Road - Kristin Hannah")]
+        [InlineData("Night Road - Kristin Hannah", "Kristin Hannah", "Night Road")]
+        [InlineData("George Orwell’s 1984", "George Orwell, Joe White - adaptation", "1984")]
+        [InlineData("Seneca's Letters from a Stoic", "Seneca", "Letters from a Stoic")]
+        [InlineData("Toni Morrison's Beloved", "Someone Else", "Toni Morrison's Beloved")]
+        [InlineData("01 We Are Legion (We Are Bob)", "Dennis E. Taylor (Bobiverse)", "We Are Legion (We Are Bob)")]
+        public void LibraryTitle_StripsTheLibrarysOwnAuthorAndTrackNumbers(string title, string author, string expected)
+        {
+            TitleNormalizer.LibraryTitle(title, author).Should().Be(expected);
+        }
+
+        [Theory]
+        [InlineData("Guns, Germs and Steel: The Fate of Human Societies (Unabridged)", "Guns, Germs and Steel")]
+        [InlineData("Atomic Habits: Tiny Changes, Remarkable Results", "Atomic Habits")]
+        [InlineData("Beloved", "")]
+        public void HeadText_IsTheRawTitleBeforeItsSubtitle(string title, string expected)
+        {
+            TitleNormalizer.HeadText(title).Should().Be(expected);
+        }
+
+        [Theory]
+        [InlineData("The Unselected Journals of Emma M. Lion, Vol. 3", 3)]
+        [InlineData("The Unselected Journals of Emma M. Lion: Vol. 1: The Unselected Journals of Emma M. Lion, Book 1", 1)]
+        [InlineData("Shōgun, Part One", 1)]
+        [InlineData("Capital: A Critique of Political Economy, Volume 2", 2)]
+        [InlineData("Oathbringer: Book Three of the Stormlight Archive", 3)]
+        [InlineData("Beloved", null)]
+        public void VolumeNumbers_ReadDigitsAndWords(string title, int? expected)
+        {
+            VolumeNumbers.Of(title).Should().Be(expected);
+        }
+
+        [Fact]
+        public void Normalize_FoldsAccentsAndTrackNumbers()
+        {
+            TitleNormalizer.Normalize("Shōgun").Should().Be("shogun");
+            TitleNormalizer.Normalize("01 Spin").Should().Be("spin");
+            TitleNormalizer.Normalize("1984").Should().Be("1984");
+            TitleNormalizer.Normalize("Shōgun, Part One").Should().Be("shogun");
+        }
+
+        [Fact]
+        public void LibraryAuthors_DropRolesAndNotes()
+        {
+            LibraryAuthors.Names("Neil Strauss - contributor, Kevin Hart").Should().Equal("Neil Strauss", "Kevin Hart");
+            LibraryAuthors.Surnames("Marcus Aurelius, Gregory Hays/Roger Davis (Narrator)").Should().Equal("aurelius", "hays", "davis");
+            LibraryAuthors.Surnames("Philip K. Dick (Blade Runner)").Should().Equal("dick");
+            LibraryAuthors.Surnames("Karl Marx, Paul North - editor, Paul Reitter - translator").Should().Equal("marx", "north", "reitter");
+            LibraryAuthors.Names(null).Should().BeEmpty();
         }
 
         [Theory]
@@ -104,7 +167,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [InlineData(null, "")]
         public void Surname_IsTheLastWordOfTheFirstAuthor(string? author, string expected)
         {
-            TitleNormalizer.Surname(author).Should().Be(expected);
+            LibraryAuthors.Surname(author).Should().Be(expected);
         }
     }
 }
