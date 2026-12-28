@@ -39,7 +39,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Ratings
         /// <returns>The outcome, with the stored rating when saved.</returns>
         public RateResult Rate(Guid userId, string? itemId, int rating)
         {
-            if (!Guid.TryParse(itemId, out var item) || item == Guid.Empty)
+            if (!TryParseItem(itemId, out var item))
             {
                 return new RateResult(RateOutcome.InvalidItem, null);
             }
@@ -64,7 +64,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Ratings
         /// <returns>False when the item id is not a GUID; true otherwise (rated or not).</returns>
         public bool Clear(Guid userId, string? itemId)
         {
-            if (!Guid.TryParse(itemId, out var item) || item == Guid.Empty)
+            if (!TryParseItem(itemId, out var item))
             {
                 return false;
             }
@@ -80,6 +80,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Ratings
             }
 
             return true;
+        }
+
+        /// <summary>A Jellyfin item id as sent on the wire (32-hex or dashed), never the empty GUID.</summary>
+        /// <param name="itemId">The raw value.</param>
+        /// <param name="item">The parsed id.</param>
+        /// <returns>True when usable.</returns>
+        private static bool TryParseItem(string? itemId, out Guid item)
+        {
+            return Guid.TryParse(itemId, out item) && item != Guid.Empty;
         }
     }
 }
