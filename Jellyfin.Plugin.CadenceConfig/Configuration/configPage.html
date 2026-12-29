@@ -39,6 +39,12 @@
                         <input id="LidarrApiKey" name="LidarrApiKey" type="text" is="emby-input" />
                         <div class="fieldDescription">Kept on the server — the plugin injects it into request calls. Never sent to clients.</div>
                     </div>
+                    <h3>Request books (BookGrab)</h3>
+                    <div class="inputContainer">
+                        <label for="BookGrabUrl">BookGrab URL:</label>
+                        <input id="BookGrabUrl" name="BookGrabUrl" type="text" is="emby-input" />
+                        <div class="fieldDescription">BookGrab base URL (e.g. http://10.0.0.14:3333). Set it to let users add audiobooks to Cadence from the Discover books page: the plugin proxies BookGrab's MyAnonamouse search and Transmission grab, so the URL never reaches a client. Leave blank to disable.</div>
+                    </div>
                     <h3>Playlist import and sync</h3>
                     <p class="fieldDescription">
                         Importing a Deezer or Apple Music playlist (via the Cadence client) creates a matching Jellyfin
@@ -305,6 +311,7 @@
                         config.CastReceiverAppId = page.querySelector('#CastReceiverAppId').value;
                         config.LidarrUrl = page.querySelector('#LidarrUrl').value;
                         config.LidarrApiKey = page.querySelector('#LidarrApiKey').value;
+                        config.BookGrabUrl = page.querySelector('#BookGrabUrl').value.trim();
                         config.SyncIntervalHours = parseInt(page.querySelector('#SyncIntervalHours').value, 10) || 12;
                         config.StorytellerUrl = page.querySelector('#StorytellerUrl').value;
                         config.StorytellerSyncIntervalMinutes = parseInt(page.querySelector('#StorytellerSyncIntervalMinutes').value, 10) || 5;
@@ -337,6 +344,7 @@
                     page.querySelector('#CastReceiverAppId').value = config.CastReceiverAppId || '';
                     page.querySelector('#LidarrUrl').value = config.LidarrUrl || '';
                     page.querySelector('#LidarrApiKey').value = config.LidarrApiKey || '';
+                    page.querySelector('#BookGrabUrl').value = config.BookGrabUrl || '';
                     page.querySelector('#SyncIntervalHours').value = config.SyncIntervalHours || 12;
                     page.querySelector('#StorytellerUrl').value = config.StorytellerUrl || '';
                     page.querySelector('#StorytellerSyncIntervalMinutes').value = config.StorytellerSyncIntervalMinutes || 5;

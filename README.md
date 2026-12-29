@@ -55,6 +55,7 @@ Install the plugin, then open **Dashboard → Plugins → CadenceConfig** and se
 | Cast receiver app id | Optional custom Google Cast receiver |
 | Lidarr URL | Lidarr base URL (e.g. `http://localhost:8686`) |
 | Lidarr API key | Lidarr's API key — stays on the server, injected into proxied requests |
+| BookGrab URL | BookGrab base URL (e.g. `http://10.0.0.14:3333`) for adding audiobooks from Discover books; proxied, never sent to clients |
 | Apple Music Team ID, Key ID, Private key | Your own credentials; [how to get them](#getting-apple-music-credentials) |
 | Apple Music storefront | Which country's catalog to read (default `us`) |
 
@@ -184,6 +185,56 @@ The decisions are pure and tested — `NameKey`, `CatalogSnapshot`, `LidarrArtis
 `ReleaseWindow`, `FavoriteArtistPicker`, `SnapshotCache`, `CallerCache`, `DiscoverService` — over
 the tested HTTP clients `DeezerCatalogClient` and `LidarrArtistClient`; `JellyfinDiscoverLibrary`
 and `DiscoverController` are thin plumbing.
+
+## Discover books: what to add to Cadence, from Hardcover and Open Library
+
+The Books side of Discover is served by `/Cadence/Books/Discover/*`. Same vocabulary: a book is **on
+Cadence** when the Jellyfin Books library has that audiobook (Cadence plays audiobooks, so this is
+audiobooks only); **Add to Cadence** means picking an edition from **BookGrab** (MyAnonamouse search,
+Transmission download) that lands in the Books library when the download and copy finish — the
+narrator and format are always named so the user knows what they get; **Being added to Cadence** is a
+grab this plugin itself queued in the last 24 h for that title and author (an in-memory record — there
+is no Transmission read-back; a restart forgets). Every book carries one server-computed `Availability`:
+`OnCadence` (an AudioBook whose normalized title matches — `BookMatcher.Normalize` over the album tag
+and the item name, exact first then subtitle-tolerant — and, when both sides name an author, a shared
+author name token), `BeingAdded` (recently grabbed), or `NotOnCadence`.
+
+The catalog is **Hardcover first, Open Library as the fallback**: with the admin's Hardcover API token
+set (the same one community book scores use), every list is read from Hardcover's GraphQL — readers,
+ratings, genres, whether an audiobook edition exists; without a token, or when one Hardcover call
+fails, Open Library (no key) answers that call. Each card says which (`Source`), and its `Key` names
+the source (`hc:<id>` or `ol:<workKey>`) so the detail route reads from the right one. A catalog
+failure leaves a section empty, never a 5xx. All endpoints are `[Authorize]` and caller-scoped from
+the token.
+
+```
+DiscoverBook { Source: "Hardcover"|"OpenLibrary", Key, Title, Author, Cover, Year, ReleaseDate,
+               Readers, Rating, RatingsCount, HasAudiobook, Genres[≤3], Url,
+               Availability, JellyfinItemId }          // nullable where the source lacks it
+```
+
+| Endpoint | What it does |
+|----------|--------------|
+| `GET /Cadence/Books/Discover/Trending` | `{ Books: DiscoverBook[] }` — Hardcover `books_trending` of the last 30 days (in trending order), else Open Library `trending/weekly` |
+| `GET /Cadence/Books/Discover/PopularNew` | `{ Books }` — Hardcover's most-read books released in the last 60 days, never after today (Hardcover lists announced books); `[]` without a token |
+| `GET /Cadence/Books/Discover/Search?q=` | `{ Books }` — Hardcover book search (20), else Open Library `search.json`; blank `q` → `[]` |
+| `GET /Cadence/Books/Discover/NewReleases` | `{ Books, Authors }` — the distinct authors of the library's AudioBook items (≤40, alphabetical, roles stripped) looked up on the catalog (Hardcover resolves the author through its search index, then that author's books of the last year), kept when published this year or last (never later), newest year first then title; the author scan is cached process-wide 6 h, the availability is recomputed every call. `Authors` = how many were scanned |
+| `GET /Cadence/Books/Discover/Book/{key}` | `DiscoverBook & { Description }` for the detail page (`hc:` → `books_by_pk`; `ol:` → `works/{key}.json` whose description may be a string or `{ value }`, plus the search entry for author, cover and year); 404 when unknown |
+| `GET /Cadence/Books/Discover/Status` | `{ State: Ready · Unreachable · NotConfigured · SessionProblem · TransmissionProblem, Message, Hint }` — BookGrab's `/api/status` (5 s timeout) in words: no URL → NotConfigured; no answer → Unreachable; no MyAnonamouse token or a failed keepalive → SessionProblem (with BookGrab's own message and hint); no Transmission → TransmissionProblem. Never 5xx |
+| `GET /Cadence/Books/Discover/Editions?title=&author=` | `{ Editions: [{ Id, Title, Author, Narrator, Format, Length, Size, Seeders, TorrentLink }], Error }` — BookGrab `GET /api/search?category=audiobook&lang=en&sort=seeds`, m4b first then most seeded. Any BookGrab failure → 200 with `Editions: []` and `Error` as one sentence naming the cause (`MAM_AUTH` → "BookGrab's MyAnonamouse session isn't valid — <hint>", `MAM_NOT_CONFIGURED` → "BookGrab has no MyAnonamouse token", `MAM_UPSTREAM` → "MyAnonamouse didn't answer", else "BookGrab isn't reachable right now"), BookGrab's own words after an em dash. 400 for a blank title; 404 without a BookGrab URL |
+| `POST /Cadence/Books/Discover/Grab` | Body `{ TorrentLink, Title, Author }` → BookGrab `POST /api/grab { torrentUrl, category: "audiobook" }`. Only on BookGrab's `success: true` is the book recorded as being added → `{ Duplicate, Message }`. Any failure → 502 `{ Error: <same sentence>, Code: <BookGrab code or UNREACHABLE>, Hint }` and nothing is recorded. 404 without a BookGrab URL |
+| `GET /Cadence/Config` | …plus `BookDiscover: true` (always — Open Library needs nothing) and `BookGrab: <bool>` (a BookGrab URL is set; the client hides Add to Cadence otherwise) |
+
+BookGrab has no auth of its own (it is LAN-only), so its URL is a server-side setting that never
+reaches a client; every call is proxied. The Hardcover token likewise only ever travels from this
+server to api.hardcover.app.
+
+The decisions are pure and tested — `CatalogKey`, `HardcoverQueries`, `HardcoverBookParser`,
+`HardcoverJson`, `OpenLibraryWorkParser`, `BookCatalogChain`, `AudiobookSnapshot`, `RecentGrabs`,
+`BookAvailabilityRule`, `DiscoverBookMapper`, `BookReleaseWindow`, `BookGrabUpstream`,
+`BookGrabHealth`, `BookGrabErrorText`, `BookEditionMapper`, `BooksDiscoverService` — over the tested
+HTTP clients `HardcoverCatalog`, `OpenLibraryCatalog` and `BookGrabClient`; `JellyfinAudiobookLibrary`
+and `BooksDiscoverController` are thin plumbing.
 
 ## Storyteller: Whispersync position sync + read-along
 
