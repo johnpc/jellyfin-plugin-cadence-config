@@ -106,6 +106,30 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
+        public async Task NewReleases_StopsAfterThreeFailedAuthorsInARow_AndDoesNotCacheThePartialScan()
+        {
+            _library.Snapshot().Returns(new AudiobookSnapshot(new[]
+            {
+                new AudiobookEntry("a", "A", null, "Aa Author", null),
+                new AudiobookEntry("b", "B", null, "Bb Author", null),
+                new AudiobookEntry("c", "C", null, "Cc Author", null),
+                new AudiobookEntry("d", "D", null, "Dd Author", null),
+                new AudiobookEntry("e", "E", null, "Ee Author", null),
+            }));
+            _catalog.ByAuthorAsync("Aa Author", Ct).Returns(new[] { new CatalogBook { Key = "hc:1", Title = "One", Year = 2026, HasAudiobook = true } });
+            // Bb, Cc, Dd fail (rate-limited) → the scan stops before Ee is ever asked.
+
+            var first = await Service().NewReleasesAsync(Ct);
+            first.Authors.Should().Be(1, "only the authors actually read count");
+            first.Books.Should().ContainSingle(b => b.Title == "One");
+            await _catalog.DidNotReceive().ByAuthorAsync("Ee Author", Ct);
+
+            _catalog.ClearReceivedCalls();
+            await Service().NewReleasesAsync(Ct);
+            await _catalog.Received(1).ByAuthorAsync("Aa Author", Ct);
+        }
+
+        [Fact]
         public async Task NewReleases_ScanIsCachedSixHours_DecorationIsNot()
         {
             _catalog.ByAuthorAsync("Andy Weir", Ct).Returns(new[] { Book("hc:12", "Brand New", "Andy Weir", 2026) });
