@@ -23,9 +23,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             BookGrabErrorText.Sentence(new BookGrabError { Code = "MAM_UPSTREAM", Error = "MAM returned 502" })
                 .Should().Be("MyAnonamouse didn't answer — MAM returned 502");
             BookGrabErrorText.Sentence(new BookGrabError { Code = "TRANSMISSION_UPSTREAM", Error = "Transmission refused" })
-                .Should().Be("BookGrab isn't reachable right now — Transmission refused");
+                .Should().Be("The download client (Transmission) couldn't take it — Transmission refused");
             BookGrabErrorText.Sentence(new BookGrabError { Code = "BAD_REQUEST", Error = "Search query is required" })
-                .Should().Be("BookGrab isn't reachable right now — Search query is required");
+                .Should().Be("BookGrab rejected the request — Search query is required");
         }
 
         [Fact]

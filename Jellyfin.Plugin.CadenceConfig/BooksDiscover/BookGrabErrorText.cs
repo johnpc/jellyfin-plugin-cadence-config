@@ -29,6 +29,12 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
                 case "MAM_UPSTREAM":
                     parts.Add("MyAnonamouse didn't answer");
                     break;
+                case "TRANSMISSION_UPSTREAM":
+                    parts.Add("The download client (Transmission) couldn't take it");
+                    break;
+                case "BAD_REQUEST":
+                    parts.Add("BookGrab rejected the request");
+                    break;
                 default:
                     parts.Add("BookGrab isn't reachable right now");
                     break;

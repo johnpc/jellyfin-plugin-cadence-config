@@ -188,7 +188,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             var failed = await Service().GrabAsync(request, Ct);
             failed.Status.Should().Be(GrabStatus.Failed);
             failed.Failure!.Code.Should().Be("TRANSMISSION_UPSTREAM");
-            failed.Failure.Error.Should().Be("BookGrab isn't reachable right now — Transmission refused");
+            failed.Failure.Error.Should().Be("The download client (Transmission) couldn't take it — Transmission refused");
             _grabs.Contains("The Martian", "Andy Weir").Should().BeFalse("a failed grab is not being added");
 
             _bookGrab.GrabAsync("l", Ct).Returns(BookGrabGrabResult.Unreachable());
