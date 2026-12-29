@@ -12,8 +12,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
     public class HardcoverCatalogTests
     {
         private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-12-29T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
-        private const string Book1 = """{"id":1,"title":"One","slug":"one","release_date":"2026-11-01"}""";
-        private const string Book2 = """{"id":2,"title":"Two","slug":"two","release_date":"2026-12-01"}""";
+        private const string Book1 = """{"id":1,"title":"One","slug":"one","release_date":"2026-11-01","default_audio_edition_id":11}""";
+        private const string Book2 = """{"id":2,"title":"Two","slug":"two","release_date":"2026-12-01","default_audio_edition_id":22}""";
 
         private static HardcoverCatalog CatalogFor(ScoreHttpFixture http, string? token = "tok") =>
             new(http.Factory(), () => token, () => Now, NullLogger<HardcoverCatalog>.Instance);
