@@ -152,10 +152,30 @@ on the shelf keeps its original `AddedAt` — and removing a book that isn't the
 
 | Endpoint | What it does |
 |----------|--------------|
-| `GET /Cadence/Books/Shelf` | `{ Books: [{ ItemId, AddedAt }] }` — everything on the caller's shelf, most recently added first |
+| `GET /Cadence/Books/Shelf` | `{ Books: [{ ItemId, AddedAt }], Pending: [{ Title, Author, RequestedAt }] }` — everything on the caller's shelf, most recently added first, and the books they asked for that haven't arrived (see *Requested books*). Before answering, every requested book Cadence now has is put on the shelf |
 | `PUT /Cadence/Books/{itemId}/Shelf` | Empty body → 200 `{ ItemId, AddedAt }`, the entry now on the shelf (the EXISTING one when already shelved). 400 for a malformed item id |
 | `DELETE /Cadence/Books/{itemId}/Shelf` | Takes the book off the shelf → 204, also when it wasn't on it. 400 for a malformed item id |
-| `POST /Cadence/Books/Shelf` | Body `{ ItemIds: string[] }` → 200 `{ Books: [...] }`, the caller's whole shelf after adding every id not already on it, in one write. 400 when any id is malformed or more than 500 ids are sent (nothing is written). The client uses this once per user and device to seed the shelf with books already started, finished, rated or favorited |
+| `POST /Cadence/Books/Shelf` | Body `{ ItemIds: string[] }` → 200 `{ Books: [...], Pending: [...] }`, the caller's whole shelf after adding every id not already on it, in one write. 400 when any id is malformed or more than 500 ids are sent (nothing is written). The client uses this once per user and device to seed the shelf with books already started, finished, rated or favorited |
+
+### Requested books
+
+"Add to Cadence" on Discover asks BookGrab for the file, but a download takes a while and lands in
+the shared catalog — nothing by itself puts the book on the shelf of the person who asked. So the
+plugin remembers the request: when `POST /Cadence/Books/Discover/Grab` comes back *Queued*, the
+caller's (title, author) is stored in `data/cadence-config/shelf-requests.json` (one record per user
+and book; asking again just refreshes its time). There is no scheduled task — resolution is lazy. On
+the next `GET /Cadence/Books/Shelf`, each of the caller's requests is looked up in the audiobook
+library the same way Discover marks a book "On Cadence" (normalized title, an author name in common);
+a hit is put on the shelf (idempotent — already shelved just closes the request) and the request is
+dropped. Whatever is still missing comes back as `Pending`, most recently requested first, so the
+client can show "Coming to your bookshelf". A request that is not fulfilled within 30 days is quietly
+forgotten. The gauge `cadence_shelf_requests_pending` counts stored requests across all users.
+
+| Endpoint | What it does |
+|----------|--------------|
+| `POST /Cadence/Books/Discover/Grab` | Unchanged on the wire; a *Queued* outcome also records the caller's request. A refused grab records nothing |
+| `GET /Cadence/Books/Shelf` | `Pending: [{ Title, Author, RequestedAt }]` — the caller's requests Cadence has not fulfilled yet, after moving any that have arrived onto `Books` |
+| `DELETE /Cadence/Books/Shelf/Pending?title=&author=` | The caller changed their mind: forgets the request → 204, also when there was none. 400 for a blank title. The download itself is **not** cancelled — the book still reaches Cadence, it just won't be shelved for them automatically |
 
 ## Bookmarks (per user, stored on your server)
 
@@ -464,6 +484,7 @@ names, histograms use buckets `0.05 0.1 0.25 0.5 1 2.5 5 10 30` seconds:
 | `cadence_score_refreshes_total` | counter | `provider` ∈ hardcover, openlibrary · `outcome` ∈ matched, unmatched, error, throttled |
 | `cadence_ratings_total` | gauge | — |
 | `cadence_shelf_total` | gauge | — |
+| `cadence_shelf_requests_pending` | gauge | — |
 | `cadence_playlist_covers_generated_total` | counter | — |
 | `cadence_client_events_total` | counter | `event` (allowlist above) |
 

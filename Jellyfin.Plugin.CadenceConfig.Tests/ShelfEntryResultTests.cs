@@ -31,10 +31,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
-        public void BookShelfResult_DefaultsToAnEmptyList()
+        public void BookShelfResult_DefaultsToEmptyLists()
         {
             new BookShelfResult().Books.Should().BeEmpty();
-            System.Text.Json.JsonSerializer.Serialize(new BookShelfResult()).Should().Be("{\"Books\":[]}");
+            new BookShelfResult().Pending.Should().BeEmpty();
+            System.Text.Json.JsonSerializer.Serialize(new BookShelfResult()).Should().Be("{\"Books\":[],\"Pending\":[]}");
         }
     }
 }

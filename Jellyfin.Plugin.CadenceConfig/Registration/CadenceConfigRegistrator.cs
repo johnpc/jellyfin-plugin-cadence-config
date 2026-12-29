@@ -142,6 +142,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
                 () => DateTimeOffset.UtcNow,
                 metrics));
 
+            // Requested books: who asked Cadence for what (a queued grab), resolved against the audiobook
+            // library on every shelf read and moved onto the requester's shelf when the book has arrived.
+            serviceCollection.AddSingleton<IShelfRequestRepository>(sp => new JsonShelfRequestRepository(
+                System.IO.Path.Combine(sp.GetRequiredService<IApplicationPaths>().DataPath, "cadence-config", "shelf-requests.json"),
+                sp.GetRequiredService<ILogger<JsonShelfRequestRepository>>()));
+            serviceCollection.AddSingleton(sp => new ShelfRequestService(
+                sp.GetRequiredService<IShelfRequestRepository>(),
+                sp.GetRequiredService<BookShelfService>(),
+                () => DateTimeOffset.UtcNow,
+                metrics));
+
             // Community book scores: Hardcover (admin token, read per call) then Open Library, each spaced
             // to about one request a second, verdicts cached as JSON under the server's data directory.
             serviceCollection.AddSingleton(sp => new BookScoreStore(
