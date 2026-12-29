@@ -56,6 +56,7 @@ flowchart LR
 | `cadence_score_refreshes_total{provider,outcome}` | `ScoreResolver`, once per provider asked |
 | `cadence_ratings_total` | `BookRatingsService` on every load/save |
 | `cadence_shelf_total` | `BookShelfService` on every load/save |
+| `cadence_shelf_requests_pending` | `ShelfRequestService` on every load/save (stored requests, all users) |
 | `cadence_playlist_covers_generated_total` | `PlaylistCoverService` per cover written |
 | `cadence_client_events_total{event}` | `RumController` → `RumIngest` (allowlist in `RumEventAllowlist`) |
 | `cadence_build_info{version}` | `MetricsFactory.Create` at startup, from the plugin assembly version |

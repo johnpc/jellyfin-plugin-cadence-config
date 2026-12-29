@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.CadenceConfig.BooksDiscover;
+using Jellyfin.Plugin.CadenceConfig.Shelf;
 using MediaBrowser.Controller.Net;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -14,9 +15,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
     /// <c>/Cadence/Books/Discover</c>: what a signed-in user can add to Cadence from the book catalog
     /// (Hardcover, else Open Library) — trending and popular new audiobooks, new books from the authors
     /// already on Cadence, anything they search for — each marked with whether Cadence already has it; and,
-    /// with BookGrab configured, its status, the editions to pick from and the grab itself. Caller-scoped from
-    /// the verified token (no userId parameter). Thin plumbing over <see cref="BooksDiscoverService"/>; a
-    /// catalog failure yields empty sections, never 5xx.
+    /// with BookGrab configured, its status, the editions to pick from and the grab itself — a queued grab is
+    /// also remembered as the caller's shelf request (<see cref="ShelfRequestService"/>), so the book lands on
+    /// their bookshelf when it arrives. Caller-scoped from the verified token (no userId parameter). Thin
+    /// plumbing over <see cref="BooksDiscoverService"/>; a catalog failure yields empty sections, never 5xx.
     /// </summary>
     [ApiController]
     [Authorize]
@@ -25,14 +27,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
     public class BooksDiscoverController : ControllerBase
     {
         private readonly BooksDiscoverService _books;
+        private readonly ShelfRequestService _requests;
         private readonly IAuthorizationContext _authContext;
 
         /// <summary>Initializes a new instance of the <see cref="BooksDiscoverController"/> class.</summary>
         /// <param name="books">The Discover books service.</param>
+        /// <param name="requests">Remembers who asked for what, so the book reaches their shelf.</param>
         /// <param name="authContext">Resolves the caller from the request's token.</param>
-        public BooksDiscoverController(BooksDiscoverService books, IAuthorizationContext authContext)
+        public BooksDiscoverController(BooksDiscoverService books, ShelfRequestService requests, IAuthorizationContext authContext)
         {
             _books = books;
+            _requests = requests;
             _authContext = authContext;
         }
 
@@ -155,7 +160,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
             return editions == null ? NotFound() : editions;
         }
 
-        /// <summary>Asks BookGrab to fetch an edition; only when it accepts does the book read as being added (24 h).</summary>
+        /// <summary>
+        /// Asks BookGrab to fetch an edition; only when it accepts does the book read as being added (24 h) and
+        /// get remembered as the caller's request, to land on their shelf when it arrives.
+        /// </summary>
         /// <param name="body">The edition's torrent link and the book it is for.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>200 BookGrab's acknowledgement; 400 a blank link or title; 404 no BookGrab configured; 502 <c>{ Error, Code, Hint }</c>.</returns>
@@ -166,7 +174,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
         [ProducesResponseType(StatusCodes.Status502BadGateway)]
         public async Task<ActionResult<BookGrabResult>> Grab([FromBody] BookGrabRequest body, CancellationToken cancellationToken)
         {
-            if (await CallerAsync().ConfigureAwait(false) == null)
+            var caller = await CallerAsync().ConfigureAwait(false);
+            if (caller == null)
             {
                 return Forbid();
             }
@@ -177,6 +186,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
             }
 
             var outcome = await _books.GrabAsync(body, cancellationToken).ConfigureAwait(false);
+            if (outcome.Status == GrabStatus.Queued)
+            {
+                _requests.Record(caller.Value, body.Title, body.Author);
+            }
+
             return outcome.Status switch
             {
                 GrabStatus.Queued => outcome.Result!,
