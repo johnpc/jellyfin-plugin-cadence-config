@@ -36,6 +36,7 @@ client — web and native — already signs in to Jellyfin, so it just asks the 
   - `LidarrProxy` — a boolean: whether the server's Lidarr request proxy is available
   - `BookRatings` — always `true`: the per-user book rating endpoints below are available
   - `BookBookmarks` — always `true`: the per-user audiobook bookmark endpoints below are available
+  - `BookShelf` — always `true`: the per-user bookshelf endpoints below are available
   - `AppleMusicImport` — a boolean: whether playlist import also accepts Apple Music links
 - **`GET|POST /Cadence/Lidarr/{path}`** (authenticated) → proxies "request missing music" calls to
   Lidarr, **injecting the Lidarr API key server-side**. The write-capable key is configured in the
@@ -134,6 +135,27 @@ first part's item id (the id Cadence uses for the whole book).
 | `GET /Cadence/Books/Ratings` | `{ Ratings: [{ ItemId, Rating, RatedAt }] }` — everything the caller has rated, most recent first |
 | `PUT /Cadence/Books/{itemId}/Rating` | Body `{ Rating }`, a whole number 1–5 → the stored record. 400 for any other value, or a malformed item id |
 | `DELETE /Cadence/Books/{itemId}/Rating` | Clears the caller's rating → 204, also when nothing was rated. 400 for a malformed item id |
+
+## Your Bookshelf (per user, stored on your server)
+
+**Cadence** is every audiobook on the server; **your bookshelf** is the books *you* chose to add —
+what the Books tab shows, what Discover marks "On your bookshelf". Jellyfin has no per-user list of
+this kind (favorites mean something else), so the plugin stores it: one JSON file under the server's
+data directory (`data/cadence-config/book-shelf.json`), one record per (user, book) with the time it
+was added. Nothing to configure — `GET /Cadence/Config` advertises `BookShelf: true` as soon as the
+plugin is installed; a client without the flag keeps treating the whole catalog as the library.
+
+Every endpoint is caller-scoped: the user comes from the verified token and there is no `userId`
+parameter, so a user can only ever read or change their own shelf. The book is identified by its
+first part's item id (the id Cadence uses for the whole book). Adding is idempotent — a book already
+on the shelf keeps its original `AddedAt` — and removing a book that isn't there is a quiet 204.
+
+| Endpoint | What it does |
+|----------|--------------|
+| `GET /Cadence/Books/Shelf` | `{ Books: [{ ItemId, AddedAt }] }` — everything on the caller's shelf, most recently added first |
+| `PUT /Cadence/Books/{itemId}/Shelf` | Empty body → 200 `{ ItemId, AddedAt }`, the entry now on the shelf (the EXISTING one when already shelved). 400 for a malformed item id |
+| `DELETE /Cadence/Books/{itemId}/Shelf` | Takes the book off the shelf → 204, also when it wasn't on it. 400 for a malformed item id |
+| `POST /Cadence/Books/Shelf` | Body `{ ItemIds: string[] }` → 200 `{ Books: [...] }`, the caller's whole shelf after adding every id not already on it, in one write. 400 when any id is malformed or more than 500 ids are sent (nothing is written). The client uses this once per user and device to seed the shelf with books already started, finished, rated or favorited |
 
 ## Bookmarks (per user, stored on your server)
 
@@ -441,6 +463,7 @@ names, histograms use buckets `0.05 0.1 0.25 0.5 1 2.5 5 10 30` seconds:
 | `cadence_storyteller_position_pushes_total` | counter | `outcome` ∈ throttled, ignore (not a Storyteller book / no timeline), saved, conflict, failed |
 | `cadence_score_refreshes_total` | counter | `provider` ∈ hardcover, openlibrary · `outcome` ∈ matched, unmatched, error, throttled |
 | `cadence_ratings_total` | gauge | — |
+| `cadence_shelf_total` | gauge | — |
 | `cadence_playlist_covers_generated_total` | counter | — |
 | `cadence_client_events_total` | counter | `event` (allowlist above) |
 

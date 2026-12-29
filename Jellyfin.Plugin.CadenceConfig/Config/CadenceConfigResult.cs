@@ -99,6 +99,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Config
         public bool BookBookmarks => true;
 
         /// <summary>
+        /// Gets a value indicating whether per-user bookshelves (<c>/Cadence/Books/Shelf</c>,
+        /// <c>/Cadence/Books/{itemId}/Shelf</c>) are available. ALWAYS true for the same reason as
+        /// <see cref="BookRatings"/>: the plugin serving this response hosts them and nothing needs
+        /// configuring. Clients without this flag keep showing every book as their library.
+        /// </summary>
+        public bool BookShelf => true;
+
+        /// <summary>
         /// Gets a value indicating whether the Discover endpoints (<c>/Cadence/Discover/*</c>) are
         /// available. ALWAYS true: they read Deezer's public catalog, which needs no key. The client
         /// still gates Follow on <see cref="DeezerImport"/> and Add to Cadence on <see cref="LidarrProxy"/>.

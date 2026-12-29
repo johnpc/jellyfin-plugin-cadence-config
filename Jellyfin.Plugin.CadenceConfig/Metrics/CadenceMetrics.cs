@@ -60,6 +60,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Metrics
         /// <summary>Gauge: stored book ratings.</summary>
         public const string RatingsTotal = "cadence_ratings_total";
 
+        /// <summary>Gauge: stored bookshelf entries (one per user and book).</summary>
+        public const string ShelfTotal = "cadence_shelf_total";
+
         /// <summary>Counter of playlist covers generated.</summary>
         public const string PlaylistCoversGenerated = "cadence_playlist_covers_generated_total";
 
@@ -89,6 +92,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Metrics
             MetricDescriptor.Counter(StorytellerPositionPushes, "Position pushes to Storyteller, by outcome.", "outcome"),
             MetricDescriptor.Counter(ScoreRefreshes, "Community score look-ups, by provider and outcome.", "provider", "outcome"),
             MetricDescriptor.Gauge(RatingsTotal, "Stored per-user book ratings."),
+            MetricDescriptor.Gauge(ShelfTotal, "Stored per-user bookshelf entries."),
             MetricDescriptor.Counter(PlaylistCoversGenerated, "Playlist covers generated."),
             MetricDescriptor.Counter(ClientEvents, "Cadence client events reported through /Cadence/Rum, by event.", "event"),
         };

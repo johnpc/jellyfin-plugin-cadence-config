@@ -206,6 +206,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
+        public void BookShelf_IsAlwaysAdvertised_NoConfigNeeded()
+        {
+            var result = CadenceConfigResult.FromConfiguration(new PluginConfiguration());
+
+            result.BookShelf.Should().BeTrue();
+            JsonSerializer.Serialize(result).Should().Contain("\"BookShelf\":true");
+        }
+
+        [Fact]
         public void Discover_IsAlwaysAdvertised_NoConfigNeeded()
         {
             // Discover reads Deezer's public catalog (no key); Follow/Add are gated by their own flags.
