@@ -14,7 +14,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
     public static class HardcoverQueries
     {
         /// <summary>The book fields every list reads.</summary>
-        public const string Fields = "id title slug release_date users_count rating ratings_count description default_audio_edition_id audio_seconds default_audio_edition { audio_seconds } cached_image cached_tags contributions { author { name } }";
+        public const string Fields = "id title slug release_date users_count rating ratings_count description default_audio_edition_id audio_seconds default_audio_edition { audio_seconds } editions(limit: 6) { language { code2 } } cached_image cached_tags contributions { author { name } }";
 
         /// <summary>Book search: Typesense hits under <c>data.search.results</c>.</summary>
         public const string Search = "query Cadence($q: String!) { search(query: $q, query_type: \"book\", per_page: 20) { results } }";

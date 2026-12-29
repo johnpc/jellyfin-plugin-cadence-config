@@ -63,8 +63,8 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         }
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<CatalogBook>?> PopularNewAsync(CancellationToken cancellationToken) =>
-            BooksAsync(HardcoverQueries.PopularNew(Today()), cancellationToken);
+        public async Task<IReadOnlyList<CatalogBook>?> PopularNewAsync(CancellationToken cancellationToken) =>
+            EnglishShelf.Filter(await BooksAsync(HardcoverQueries.PopularNew(Today()), cancellationToken).ConfigureAwait(false));
 
         /// <inheritdoc />
         public async Task<IReadOnlyList<CatalogBook>?> SearchAsync(string query, CancellationToken cancellationToken)
@@ -104,7 +104,8 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
                 return Array.Empty<CatalogBook>();
             }
 
-            return await BooksAsync(HardcoverQueries.BooksByAuthor(authorIds[0], Today()), cancellationToken).ConfigureAwait(false);
+            var books = await BooksAsync(HardcoverQueries.BooksByAuthor(authorIds[0], Today()), cancellationToken).ConfigureAwait(false);
+            return EnglishShelf.Filter(books);
         }
 
         /// <inheritdoc />

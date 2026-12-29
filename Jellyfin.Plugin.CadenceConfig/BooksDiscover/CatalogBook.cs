@@ -48,6 +48,9 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         /// <summary>Gets or sets up to three genre names.</summary>
         public IReadOnlyList<string> Genres { get; set; } = Array.Empty<string>();
 
+        /// <summary>Gets or sets the ISO 639-1 codes of the editions Hardcover lists (empty when it names none).</summary>
+        public IReadOnlyList<string> Languages { get; set; } = Array.Empty<string>();
+
         /// <summary>Gets or sets the source's page for the book, or null.</summary>
         public string? Url { get; set; }
     }

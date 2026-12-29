@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using static Jellyfin.Plugin.CadenceConfig.Scores.JsonFields;
 
@@ -61,6 +63,24 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
 
             var bare = Str(e, name);
             return bare.StartsWith("http", System.StringComparison.OrdinalIgnoreCase) ? bare : null;
+        }
+
+        /// <summary>The <c>code2</c> of every listed edition's language — distinct, lower-case — or empty when none is named.</summary>
+        /// <param name="e">The book element.</param>
+        /// <returns>The language codes.</returns>
+        public static IReadOnlyList<string> Languages(JsonElement e)
+        {
+            if (!e.TryGetProperty("editions", out var editions) || editions.ValueKind != JsonValueKind.Array)
+            {
+                return Array.Empty<string>();
+            }
+
+            return editions.EnumerateArray()
+                .Select(ed => ed.TryGetProperty("language", out var l) && l.ValueKind == JsonValueKind.Object ? Str(l, "code2") : string.Empty)
+                .Where(c => c.Length > 0)
+                .Select(c => c.ToLowerInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
         }
 
         /// <summary>Up to <see cref="MaxGenres"/> genre names out of <c>cached_tags.Genre[].tag</c>.</summary>
