@@ -100,6 +100,12 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
             var book = Fill(new CatalogBook(), id.Value, title, Str(b, "slug"), b, release, author);
             book.CoverUrl = Image(b, "cached_image");
             book.HasAudiobook = Present(b, "default_audio_edition_id") ? true : null;
+
+            // Hardcover keeps the running time on the edition; the book-level field is usually null.
+            book.AudioSeconds ??= b.TryGetProperty("default_audio_edition", out var edition) && edition.ValueKind == JsonValueKind.Object
+                && Count(edition, "audio_seconds") is > 0 and var fromEdition
+                    ? fromEdition
+                    : null;
             book.Genres = Genres(b);
             return book;
         }
