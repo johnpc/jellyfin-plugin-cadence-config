@@ -106,6 +106,19 @@ namespace Jellyfin.Plugin.CadenceConfig.Config
         public bool Discover => true;
 
         /// <summary>
+        /// Gets a value indicating whether the Discover books endpoints (<c>/Cadence/Books/Discover/*</c>)
+        /// are available. ALWAYS true: the catalog falls back to Open Library, which needs no key (Hardcover
+        /// is used when the admin's token is set, which is not exposed). Adding a book is gated by <see cref="BookGrab"/>.
+        /// </summary>
+        public bool BookDiscover => true;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether a book can be added to Cadence (a BookGrab URL is
+        /// configured). The client hides "Add to Cadence" for books otherwise. The URL itself is never sent.
+        /// </summary>
+        public bool BookGrab { get; set; }
+
+        /// <summary>
         /// Builds the client-facing config from the plugin configuration, deliberately omitting every
         /// API key and only surfacing a boolean for whether the Lidarr proxy is usable.
         /// </summary>
@@ -125,6 +138,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Config
                 MusicGrabberUrl = config.MusicGrabberUrl ?? string.Empty,
                 Storyteller = !string.IsNullOrWhiteSpace(config.StorytellerUrl),
                 BookScores = config.BookScoresEnabled,
+                BookGrab = !string.IsNullOrWhiteSpace(config.BookGrabUrl),
             };
         }
     }

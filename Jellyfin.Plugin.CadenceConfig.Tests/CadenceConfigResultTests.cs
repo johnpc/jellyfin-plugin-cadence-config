@@ -202,5 +202,20 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             result.Discover.Should().BeTrue();
             JsonSerializer.Serialize(result).Should().Contain("\"Discover\":true");
         }
+
+        [Fact]
+        public void BookDiscover_IsAlwaysAdvertised_BookGrabFollowsTheUrl_WhichIsNeverSent()
+        {
+            var without = CadenceConfigResult.FromConfiguration(new PluginConfiguration());
+            without.BookDiscover.Should().BeTrue("Open Library needs no key");
+            without.BookGrab.Should().BeFalse();
+
+            var with = CadenceConfigResult.FromConfiguration(new PluginConfiguration { BookGrabUrl = "http://10.0.0.14:3333" });
+            with.BookGrab.Should().BeTrue();
+            CadenceConfigResult.FromConfiguration(new PluginConfiguration { BookGrabUrl = "  " }).BookGrab.Should().BeFalse();
+
+            var json = JsonSerializer.Serialize(with);
+            json.Should().Contain("\"BookDiscover\":true").And.Contain("\"BookGrab\":true").And.NotContain("10.0.0.14", "BookGrab has no auth, so its URL stays server-side");
+        }
     }
 }

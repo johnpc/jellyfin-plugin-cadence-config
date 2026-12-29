@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net.Http;
 using Jellyfin.Plugin.CadenceConfig.AppleMusic;
 using Jellyfin.Plugin.CadenceConfig.Bookmarks;
+using Jellyfin.Plugin.CadenceConfig.BooksDiscover;
 using Jellyfin.Plugin.CadenceConfig.Covers;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
 using Jellyfin.Plugin.CadenceConfig.Discover;
@@ -61,6 +62,32 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
                 sp.GetRequiredService<IDeezerCatalog>(),
                 sp.GetRequiredService<ILidarrArtists>(),
                 sp.GetRequiredService<IDiscoverLibrary>(),
+                () => DateTimeOffset.UtcNow));
+
+            // Discover books: the catalog (Hardcover with the admin's token, Open Library behind it) and
+            // BookGrab (URL only, no key — proxied so it never reaches a client), decorated against the
+            // Books library and the 24 h memory of grabs this plugin queued.
+            serviceCollection.AddSingleton(sp => new HardcoverCatalog(
+                sp.GetRequiredService<IHttpClientFactory>(),
+                () => Plugin.GetConfiguration().HardcoverApiToken,
+                () => DateTimeOffset.UtcNow,
+                sp.GetRequiredService<ILogger<HardcoverCatalog>>()));
+            serviceCollection.AddSingleton<OpenLibraryCatalog>();
+            serviceCollection.AddSingleton<IBookCatalog>(sp => new BookCatalogChain(
+                sp.GetRequiredService<HardcoverCatalog>(),
+                () => sp.GetRequiredService<HardcoverCatalog>().IsConfigured,
+                sp.GetRequiredService<OpenLibraryCatalog>()));
+            serviceCollection.AddSingleton<IBookGrabClient>(sp => new BookGrabClient(
+                sp.GetRequiredService<IHttpClientFactory>(),
+                Plugin.GetConfiguration,
+                sp.GetRequiredService<ILogger<BookGrabClient>>()));
+            serviceCollection.AddSingleton<IAudiobookLibrary, JellyfinAudiobookLibrary>();
+            serviceCollection.AddSingleton(_ => new RecentGrabs(() => DateTimeOffset.UtcNow));
+            serviceCollection.AddSingleton(sp => new BooksDiscoverService(
+                sp.GetRequiredService<IBookCatalog>(),
+                sp.GetRequiredService<IBookGrabClient>(),
+                sp.GetRequiredService<IAudiobookLibrary>(),
+                sp.GetRequiredService<RecentGrabs>(),
                 () => DateTimeOffset.UtcNow));
 
             // Generates mosaic/name covers for art-less playlists (PlaylistCoverTask runs it).

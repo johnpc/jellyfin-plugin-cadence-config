@@ -36,7 +36,16 @@ namespace Jellyfin.Plugin.CadenceConfig.Configuration
             AppleMusicStorefront = "us";
             BookScoresEnabled = true;
             HardcoverApiToken = string.Empty;
+            BookGrabUrl = string.Empty;
         }
+
+        /// <summary>
+        /// Gets or sets the BookGrab base URL (e.g. http://10.0.0.14:3333). With it set, the Cadence client's
+        /// Discover books page can add an audiobook to Cadence: the plugin proxies BookGrab's MyAnonamouse
+        /// search and Transmission grab. BookGrab has no key — it is LAN-only — so the URL itself is never
+        /// handed to a client; every call goes through the plugin. Empty disables adding books.
+        /// </summary>
+        public string BookGrabUrl { get; set; }
 
         /// <summary>
         /// Gets or sets a value indicating whether community book scores (Hardcover / Open Library averages
