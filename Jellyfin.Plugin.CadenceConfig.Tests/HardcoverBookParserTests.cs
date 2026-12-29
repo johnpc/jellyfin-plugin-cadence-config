@@ -41,6 +41,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             phm.Rating.Should().Be(4.48);
             phm.RatingsCount.Should().Be(21345);
             phm.HasAudiobook.Should().BeTrue();
+            phm.AudioSeconds.Should().Be(58000);
             phm.Genres.Should().Equal("Science Fiction", "Fiction", "Adventure");
             phm.Url.Should().Be("https://hardcover.app/books/project-hail-mary");
 
@@ -50,6 +51,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             stringy.Year.Should().Be(2030);
             stringy.Author.Should().BeNull();
             stringy.HasAudiobook.Should().BeNull("no default_audio_edition_id");
+            stringy.AudioSeconds.Should().BeNull("no audio_seconds");
             stringy.Url.Should().BeNull("no slug");
 
             var bare = books[2];

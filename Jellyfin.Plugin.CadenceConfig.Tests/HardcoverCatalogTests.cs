@@ -68,22 +68,25 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             var http = new ScoreHttpFixture();
             http.Enqueue("{\"data\":{\"books\":[" + Book2 + "]}}");
             http.Enqueue("""{"data":{"search":{"results":{"hits":[{"document":{"id":"9","title":"Hit","author_names":["A"]}}]}}}}""");
+            http.Enqueue("""{"data":{"books":[{"id":9,"title":"Hit","audio_seconds":3600}]}}""");
             http.Enqueue("{\"data\":{\"books_by_pk\":" + Book1 + "}}");
             var catalog = CatalogFor(http);
 
             (await catalog.PopularNewAsync(CancellationToken.None)).Should().ContainSingle(b => b.Key == "hc:2");
             Query(http.Bodies[0]).Should().Contain("users_count: desc").And.Contain("_lte: \"2026-12-29\"");
 
-            (await catalog.SearchAsync("hit me", CancellationToken.None)).Should().ContainSingle(b => b.Key == "hc:9");
+            var hits = await catalog.SearchAsync("hit me", CancellationToken.None);
+            hits.Should().ContainSingle(b => b.Key == "hc:9").Which.AudioSeconds.Should().Be(3600, "the books-by-id follow-up fills the running time");
             Variable(http.Bodies[1]).Should().Be("hit me");
             Query(http.Bodies[1]).Should().Contain("query_type: \"book\"");
+            Query(http.Bodies[2]).Should().Contain("_in: [9]");
 
             (await catalog.GetAsync("1", CancellationToken.None))!.Title.Should().Be("One");
-            Query(http.Bodies[2]).Should().Contain("books_by_pk(id: 1)");
+            Query(http.Bodies[3]).Should().Contain("books_by_pk(id: 1)");
 
             (await catalog.GetAsync("not-a-number", CancellationToken.None)).Should().BeNull();
             (await catalog.GetAsync("-1", CancellationToken.None)).Should().BeNull();
-            http.Requests.Should().HaveCount(3, "bad ids are never sent");
+            http.Requests.Should().HaveCount(4, "bad ids are never sent");
         }
 
         [Fact]

@@ -15,6 +15,15 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         public static string Of(BookSource source, string id) =>
             (source == BookSource.Hardcover ? HardcoverPrefix : OpenLibraryPrefix) + id;
 
+        /// <summary>The numeric Hardcover id in a key, or null for an Open Library key or a malformed one.</summary>
+        /// <param name="key">The key as the client sent it.</param>
+        /// <returns>The Hardcover id, or null.</returns>
+        public static long? HardcoverId(string? key) =>
+            Split(key) is { Source: BookSource.Hardcover } split
+            && long.TryParse(split.Id, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id)
+                ? id
+                : null;
+
         /// <summary>Splits a key into its source and id; null for an unknown prefix or an empty id.</summary>
         /// <param name="key">The key as the client sent it.</param>
         /// <returns>The source and id, or null.</returns>

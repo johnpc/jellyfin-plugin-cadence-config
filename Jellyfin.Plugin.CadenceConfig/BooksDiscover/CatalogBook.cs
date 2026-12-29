@@ -42,6 +42,9 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         /// <summary>Gets or sets whether an audiobook edition exists, or null when unknown.</summary>
         public bool? HasAudiobook { get; set; }
 
+        /// <summary>Gets or sets the audiobook's running time in seconds (<c>audio_seconds</c>), or null when unknown.</summary>
+        public int? AudioSeconds { get; set; }
+
         /// <summary>Gets or sets up to three genre names.</summary>
         public IReadOnlyList<string> Genres { get; set; } = Array.Empty<string>();
 

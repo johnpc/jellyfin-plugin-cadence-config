@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -69,7 +70,17 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         public async Task<IReadOnlyList<CatalogBook>?> SearchAsync(string query, CancellationToken cancellationToken)
         {
             var body = await PostAsync(HardcoverQueries.Search, query, cancellationToken).ConfigureAwait(false);
-            return body == null ? null : Parse(HardcoverBookParser.SearchHits, body);
+            var hits = body == null ? null : Parse(HardcoverBookParser.SearchHits, body);
+            if (hits == null || hits.Count == 0)
+            {
+                return hits;
+            }
+
+            // Search documents carry no running time; one books-by-id call fills audio_seconds (and
+            // anything else the document lacked). A failed fill keeps the plain hits.
+            var ids = hits.Select(h => CatalogKey.HardcoverId(h.Key)).OfType<long>().ToList();
+            var full = ids.Count == 0 ? null : await BooksAsync(HardcoverQueries.BooksByIds(ids), cancellationToken).ConfigureAwait(false);
+            return full == null ? hits : SearchEnrichment.Apply(hits, full);
         }
 
         /// <inheritdoc />

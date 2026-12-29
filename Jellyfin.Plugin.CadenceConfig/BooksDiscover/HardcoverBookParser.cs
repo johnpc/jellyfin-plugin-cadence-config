@@ -138,6 +138,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
             book.Readers = Count(e, "users_count");
             book.Rating = Num(e, "rating");
             book.RatingsCount = Count(e, "ratings_count");
+            book.AudioSeconds = Count(e, "audio_seconds") is > 0 and var seconds ? seconds : null;
             book.Url = slug.Length == 0 ? null : PageRoot + slug;
             return book;
         }
