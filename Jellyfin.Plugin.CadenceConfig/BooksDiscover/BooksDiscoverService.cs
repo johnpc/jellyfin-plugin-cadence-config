@@ -12,17 +12,12 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
     /// (Hardcover first, Open Library behind it — <see cref="IBookCatalog"/>), decorated with what Cadence has
     /// (<see cref="IAudiobookLibrary"/>) and what this plugin recently asked BookGrab for (<see cref="RecentGrabs"/>);
     /// plus BookGrab's status, editions lookup and grab. A catalog failure leaves a section empty, never the
-    /// response failing. The author scan behind new releases is kept process-wide for <see cref="NewReleasesTtl"/>;
+    /// response failing. The author scan behind new releases runs in the background (scheduled task) and is served from memory;
     /// its decoration is recomputed on every call.
     /// </summary>
     public sealed class BooksDiscoverService
     {
         /// <summary>How long the new-releases author scan is reused.</summary>
-        public static readonly TimeSpan NewReleasesTtl = TimeSpan.FromHours(6);
-
-        /// <summary>Consecutive failed author reads after which a scan stops (the catalog is down for now).</summary>
-        private const int ScanFailureStop = 3;
-
         private readonly IBookCatalog _catalog;
         private readonly IBookGrabClient _bookGrab;
         private readonly IAudiobookLibrary _library;
@@ -30,8 +25,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         private readonly Func<DateTimeOffset> _now;
         private readonly IMetrics _metrics;
 
-        private readonly object _gate = new();
-        private (DateTimeOffset At, IReadOnlyList<CatalogBook> Books, int Authors)? _scan;
+        private readonly NewReleasesScan _newReleases;
 
         /// <summary>Initializes a new instance of the <see cref="BooksDiscoverService"/> class.</summary>
         /// <param name="catalog">The book catalog (Hardcover, then Open Library).</param>
@@ -40,7 +34,8 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         /// <param name="grabs">The recent-grab memory.</param>
         /// <param name="now">The clock.</param>
         /// <param name="metrics">Where grabs and the library size are reported.</param>
-        public BooksDiscoverService(IBookCatalog catalog, IBookGrabClient bookGrab, IAudiobookLibrary library, RecentGrabs grabs, Func<DateTimeOffset> now, IMetrics metrics)
+        /// <param name="delay">How to wait (tests inject an instant one); null = <see cref="Task.Delay(TimeSpan, CancellationToken)"/>.</param>
+        public BooksDiscoverService(IBookCatalog catalog, IBookGrabClient bookGrab, IAudiobookLibrary library, RecentGrabs grabs, Func<DateTimeOffset> now, IMetrics metrics, Func<TimeSpan, CancellationToken, Task>? delay = null)
         {
             _catalog = catalog;
             _bookGrab = bookGrab;
@@ -48,6 +43,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
             _grabs = grabs;
             _now = now;
             _metrics = metrics;
+            _newReleases = new NewReleasesScan(catalog, now, delay);
         }
 
         /// <summary>The books trending now, decorated.</summary>
@@ -76,19 +72,42 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
             return Decorate(await _catalog.SearchAsync(query.Trim(), cancellationToken).ConfigureAwait(false));
         }
 
-        /// <summary>Recent books by the authors already on Cadence, newest first; the scan is cached process-wide.</summary>
+        /// <summary>
+        /// Recent books by the authors already on Cadence, newest first — from the LAST background refresh
+        /// (<see cref="RefreshNewReleasesAsync"/>, run by the scheduled task at startup and every six hours).
+        /// A request never scans the catalog itself: a cold scan is dozens of calls and Hardcover rate-limits
+        /// at about one a second. With no refresh yet, the result is empty with <c>Scanning</c> set and a
+        /// refresh is started in the background.
+        /// </summary>
         /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>The books and how many authors were scanned.</returns>
-        public async Task<BookNewReleasesResult> NewReleasesAsync(CancellationToken cancellationToken)
+        /// <returns>The books, how many authors the refresh covered, and whether a refresh is running.</returns>
+        public Task<BookNewReleasesResult> NewReleasesAsync(CancellationToken cancellationToken)
         {
-            var scan = Fresh() ?? await ScanAsync(cancellationToken).ConfigureAwait(false);
-            var library = Library();
-            return new BookNewReleasesResult
+            var scan = _newReleases.Last;
+            if (scan == null && !_newReleases.Running)
             {
-                Books = BookReleaseWindow.NewestFirst(scan.Books.Select(b => DiscoverBookMapper.Map(b, library, _grabs))),
-                Authors = scan.Authors,
-            };
+                _ = Task.Run(() => RefreshNewReleasesAsync(null, CancellationToken.None), CancellationToken.None);
+            }
+
+            var library = Library();
+            return Task.FromResult(new BookNewReleasesResult
+            {
+                Books = scan == null
+                    ? Array.Empty<DiscoverBook>()
+                    : BookReleaseWindow.NewestFirst(scan.Books.Select(b => DiscoverBookMapper.Map(b, library, _grabs))),
+                Authors = scan?.Authors ?? 0,
+                Complete = scan?.Complete ?? false,
+                Scanning = _newReleases.Running,
+                RefreshedAt = scan?.At,
+            });
         }
+
+        /// <summary>Re-reads every library author's recent books (see <see cref="NewReleasesScan"/>).</summary>
+        /// <param name="progress">Progress 0–100, or null.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>True when this call ran the refresh; false when one was already running.</returns>
+        public Task<bool> RefreshNewReleasesAsync(IProgress<double>? progress, CancellationToken cancellationToken) =>
+            _newReleases.RefreshAsync(BookReleaseWindow.Authors(Library().AuthorNames), progress, cancellationToken);
 
         /// <summary>One book with its description, decorated; null when the catalog has no such book.</summary>
         /// <param name="key">The prefixed key (<c>hc:…</c> / <c>ol:…</c>).</param>
@@ -175,53 +194,6 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
             var snapshot = _library.Snapshot();
             _metrics.SetGauge(CadenceMetrics.BooksInLibrary, snapshot.Count);
             return snapshot;
-        }
-
-        private (DateTimeOffset At, IReadOnlyList<CatalogBook> Books, int Authors)? Fresh()
-        {
-            lock (_gate)
-            {
-                return _scan is { } s && _now() - s.At < NewReleasesTtl ? s : null;
-            }
-        }
-
-        private async Task<(DateTimeOffset At, IReadOnlyList<CatalogBook> Books, int Authors)> ScanAsync(CancellationToken cancellationToken)
-        {
-            var authors = BookReleaseWindow.Authors(Library().AuthorNames);
-            var thisYear = _now().UtcDateTime.Year;
-            var books = new List<CatalogBook>();
-            var failures = 0;
-            var scanned = 0;
-            foreach (var author in authors)
-            {
-                var theirs = await _catalog.ByAuthorAsync(author, cancellationToken).ConfigureAwait(false);
-                if (theirs == null)
-                {
-                    // A failed read (Hardcover rate-limited, say). A few in a row means the source is down for
-                    // now: stop asking, show what we have, and don't cache it so the next request tries again.
-                    if (++failures >= ScanFailureStop)
-                    {
-                        break;
-                    }
-
-                    continue;
-                }
-
-                failures = 0;
-                scanned++;
-                books.AddRange(theirs);
-            }
-
-            var scan = (_now(), BookReleaseWindow.Recent(books, thisYear), scanned);
-            if (scanned == authors.Count)
-            {
-                lock (_gate)
-                {
-                    _scan = scan;
-                }
-            }
-
-            return scan;
         }
     }
 }
