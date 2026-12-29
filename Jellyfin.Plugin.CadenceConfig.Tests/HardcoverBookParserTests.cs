@@ -11,7 +11,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         private const string Books = """
             {"data":{"books":[
               {"id":382700,"title":"Project Hail Mary","slug":"project-hail-mary","release_date":"2021-05-04","users_count":61234,"rating":4.48,"ratings_count":21345,
-               "description":"Ryland Grace wakes up.","default_audio_edition_id":12,"audio_seconds":58000,
+               "description":"Ryland Grace wakes up.","default_audio_edition_id":12,"audio_seconds":null,"default_audio_edition":{"id":12,"audio_seconds":58000},
                "cached_image":{"url":"https://assets.hardcover.app/phm.jpg","width":300},
                "cached_tags":{"Genre":[{"tag":"Science Fiction","count":900},{"tag":"Fiction"},{"tag":"Adventure"},{"tag":"Space"}],"Mood":[{"tag":"adventurous"}]},
                "contributions":[{"author":{"name":"Andy Weir"}},{"author":{"name":"Ray Porter"}}]},
@@ -41,7 +41,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             phm.Rating.Should().Be(4.48);
             phm.RatingsCount.Should().Be(21345);
             phm.HasAudiobook.Should().BeTrue();
-            phm.AudioSeconds.Should().Be(58000);
+            phm.AudioSeconds.Should().Be(58000, "the running time lives on the default audio edition");
             phm.Genres.Should().Equal("Science Fiction", "Fiction", "Adventure");
             phm.Url.Should().Be("https://hardcover.app/books/project-hail-mary");
 
