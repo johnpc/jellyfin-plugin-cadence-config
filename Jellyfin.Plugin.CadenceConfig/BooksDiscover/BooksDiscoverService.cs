@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 
 namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
 {
@@ -24,6 +25,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         private readonly IAudiobookLibrary _library;
         private readonly RecentGrabs _grabs;
         private readonly Func<DateTimeOffset> _now;
+        private readonly IMetrics _metrics;
         private readonly object _gate = new();
         private (DateTimeOffset At, IReadOnlyList<CatalogBook> Books, int Authors)? _scan;
 
@@ -33,13 +35,15 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         /// <param name="library">The Jellyfin side.</param>
         /// <param name="grabs">The recent-grab memory.</param>
         /// <param name="now">The clock.</param>
-        public BooksDiscoverService(IBookCatalog catalog, IBookGrabClient bookGrab, IAudiobookLibrary library, RecentGrabs grabs, Func<DateTimeOffset> now)
+        /// <param name="metrics">Where grabs and the library size are reported.</param>
+        public BooksDiscoverService(IBookCatalog catalog, IBookGrabClient bookGrab, IAudiobookLibrary library, RecentGrabs grabs, Func<DateTimeOffset> now, IMetrics metrics)
         {
             _catalog = catalog;
             _bookGrab = bookGrab;
             _library = library;
             _grabs = grabs;
             _now = now;
+            _metrics = metrics;
         }
 
         /// <summary>The books trending now, decorated.</summary>
@@ -74,7 +78,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         public async Task<BookNewReleasesResult> NewReleasesAsync(CancellationToken cancellationToken)
         {
             var scan = Fresh() ?? await ScanAsync(cancellationToken).ConfigureAwait(false);
-            var library = _library.Snapshot();
+            var library = Library();
             return new BookNewReleasesResult
             {
                 Books = BookReleaseWindow.NewestFirst(scan.Books.Select(b => DiscoverBookMapper.Map(b, library, _grabs))),
@@ -89,7 +93,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         public async Task<DiscoverBookDetail?> BookAsync(string key, CancellationToken cancellationToken)
         {
             var book = await _catalog.GetAsync(key, cancellationToken).ConfigureAwait(false);
-            return book == null ? null : DiscoverBookMapper.Detail(book, _library.Snapshot(), _grabs);
+            return book == null ? null : DiscoverBookMapper.Detail(book, Library(), _grabs);
         }
 
         /// <summary>Whether a book can be added right now, in words.</summary>
@@ -141,9 +145,11 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
             var grab = await _bookGrab.GrabAsync(order, cancellationToken).ConfigureAwait(false);
             if (grab.Status != BookGrabStatus.Ok)
             {
+                _metrics.Increment(CadenceMetrics.BookGrabs, order.Source, MetricLabels.Lower(GrabStatus.Failed));
                 return GrabOutcome.Failed(BookGrabErrorText.Failure(grab.Error));
             }
 
+            _metrics.Increment(CadenceMetrics.BookGrabs, order.Source, MetricLabels.Lower(GrabStatus.Queued));
             _grabs.Record(request.Title, request.Author);
             return GrabOutcome.Queued(grab.Result!);
         }
@@ -155,8 +161,16 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
                 return new DiscoverBooksResult();
             }
 
-            var library = _library.Snapshot();
+            var library = Library();
             return new DiscoverBooksResult { Books = books.Select(b => DiscoverBookMapper.Map(b, library, _grabs)).ToList() };
+        }
+
+        /// <summary>The library snapshot, its size reported as a gauge each time it is taken.</summary>
+        private AudiobookSnapshot Library()
+        {
+            var snapshot = _library.Snapshot();
+            _metrics.SetGauge(CadenceMetrics.BooksInLibrary, snapshot.Count);
+            return snapshot;
         }
 
         private (DateTimeOffset At, IReadOnlyList<CatalogBook> Books, int Authors)? Fresh()
@@ -169,7 +183,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
 
         private async Task<(DateTimeOffset At, IReadOnlyList<CatalogBook> Books, int Authors)> ScanAsync(CancellationToken cancellationToken)
         {
-            var authors = BookReleaseWindow.Authors(_library.Snapshot().AuthorNames);
+            var authors = BookReleaseWindow.Authors(Library().AuthorNames);
             var thisYear = _now().UtcDateTime.Year;
             var books = new List<CatalogBook>();
             foreach (var author in authors)

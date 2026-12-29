@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.CadenceConfig.Grab
@@ -17,14 +19,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Grab
     public sealed class GrabFulfillmentService
     {
         private readonly MusicGrabberClient _grabber;
+        private readonly IMetrics _metrics;
         private readonly ILogger<GrabFulfillmentService> _logger;
 
         /// <summary>Initializes a new instance of the <see cref="GrabFulfillmentService"/> class.</summary>
         /// <param name="grabber">The Music Grabber client.</param>
+        /// <param name="metrics">Where grabbed / failed tracks are counted.</param>
         /// <param name="logger">The logger.</param>
-        public GrabFulfillmentService(MusicGrabberClient grabber, ILogger<GrabFulfillmentService> logger)
+        public GrabFulfillmentService(MusicGrabberClient grabber, IMetrics metrics, ILogger<GrabFulfillmentService> logger)
         {
             _grabber = grabber;
+            _metrics = metrics;
             _logger = logger;
         }
 
@@ -40,6 +45,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Grab
             }
 
             var queued = await _grabber.QueueAsync(BulkImportRequest.For(missing), cancellationToken).ConfigureAwait(false);
+            _metrics.Add(CadenceMetrics.DeezerSyncTracks, queued, "grabbed");
+            _metrics.Add(CadenceMetrics.DeezerSyncTracks, Math.Max(0, missing.Count - queued), "grab_failed");
             _logger.LogInformation("Grab fulfillment: {Queued} of {Total} missing track(s) queued for verified download.", queued, missing.Count);
             return queued;
         }

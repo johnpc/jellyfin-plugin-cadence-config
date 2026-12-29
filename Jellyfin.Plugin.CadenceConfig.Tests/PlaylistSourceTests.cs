@@ -28,6 +28,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new AppleMusicPlaylistClient(web.Api()));
         }
 
+        [Theory]
+        [InlineData("pl.abc", PlaylistService.AppleMusic)]
+        [InlineData("https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb", PlaylistService.AppleMusic)]
+        [InlineData("1234567", PlaylistService.Deezer)]
+        [InlineData("https://www.deezer.com/en/playlist/1234567", PlaylistService.Deezer)]
+        [InlineData(null, PlaylistService.Deezer)]
+        public void ServiceOf_NamesTheServiceBehindAReference(string? reference, PlaylistService expected)
+        {
+            PlaylistSource.ServiceOf(reference).Should().Be(expected);
+        }
+
         private static AppleMusicFixture TwoPages()
         {
             var web = new AppleMusicFixture();

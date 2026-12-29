@@ -377,6 +377,73 @@ plugin configuration.
 | `GET /Cadence/Books/Scores/Status` | Admins. `{ LastRun, Running, HardcoverConfigured, Matched, FromHardcover, Unmatched: [titles], Errors: [titles] }` — never the token. |
 | `POST /Cadence/Books/Scores/Refresh` | Admins. Starts a refresh in the background: 202 started · 409 already running · 404 feature off. |
 
+## Architecture
+
+[`docs/architecture.md`](docs/architecture.md) has the Mermaid map of the plugin: the Cadence client,
+Jellyfin, this plugin, each upstream service (Lidarr, BookGrab, Deezer, Apple Music, Hardcover,
+Open Library, Storyteller, Music Grabber), the four scheduled tasks, what each edge carries, and
+which class records which metric.
+
+## Metrics (optional)
+
+Off by default, and nothing is collected until the **Jellyfin process** has
+`CADENCE_METRICS_ENABLED=true` in its environment (read once at startup — restart Jellyfin after
+setting it; in Docker that is an `environment:` entry on the Jellyfin container). With it set:
+
+- `GET /Cadence/Metrics` serves Prometheus text exposition 0.0.4
+  (`text/plain; version=0.0.4; charset=utf-8`). **Administrators only** (`RequiresElevation`;
+  a Jellyfin API key qualifies). 404 when the variable is unset.
+- `GET /Cadence/Config` reports `Telemetry: true`, which is the only thing that makes the
+  Cadence client send its usage events.
+- `POST /Cadence/Rum` (any signed-in user) takes
+  `{ "events": [ { "name": "play_started", "count": 1 } ] }` — at most 50 events per batch (400
+  otherwise), 204 when counted, 404 when metrics are off. Only these names are counted, anything
+  else is dropped and never becomes a label: `app_launched`, `play_started`, `play_error`,
+  `search`, `download_started`, `download_completed`, `request_music`, `request_book`,
+  `offline_entered`, `cast_started`, `read_along_opened`. No ids, titles or user names are ever
+  recorded.
+
+Prometheus scrapes with a Jellyfin API key (Dashboard → API Keys) in the `MediaBrowser`
+authorization scheme:
+
+```yaml
+scrape_configs:
+  - job_name: cadence-config
+    metrics_path: /Cadence/Metrics
+    scheme: http
+    static_configs:
+      - targets: ["10.0.0.14:8096"]
+    authorization:
+      type: MediaBrowser
+      credentials: 'Token="<jellyfin api key>"'
+```
+
+Everything is `cadence_`-prefixed and hand-rolled (no NuGet: Jellyfin already loads prometheus-net
+and a second copy would clash). Counters end in `_total`, label values are low-cardinality enum
+names, histograms use buckets `0.05 0.1 0.25 0.5 1 2.5 5 10 30` seconds:
+
+| Metric | Type | Labels |
+|---|---|---|
+| `cadence_build_info` | gauge (=1) | `version` |
+| `cadence_upstream_requests_total` | counter | `dependency` ∈ lidarr, deezer, bookgrab, hardcover, openlibrary, storyteller, applemusic, musicgrabber, other · `outcome` ∈ ok, client_error, server_error, timeout, network_error |
+| `cadence_upstream_request_duration_seconds` | histogram | `dependency` |
+| `cadence_task_runs_total` | counter | `task` ∈ deezer_sync, book_scores, playlist_covers, storyteller_sync · `outcome` ∈ ok, error, cancelled |
+| `cadence_task_last_success_timestamp_seconds` | gauge | `task` |
+| `cadence_task_last_duration_seconds` | gauge | `task` |
+| `cadence_deezer_subscriptions` | gauge | `status` ∈ sync, owner_gone, playlist_gone |
+| `cadence_deezer_sync_tracks_total` | counter | `result` ∈ matched, missing, grabbed, grab_failed |
+| `cadence_deezer_imports_total` | counter | `source` ∈ deezer, applemusic · `outcome` ∈ ok, error |
+| `cadence_lidarr_requests_total` | counter | `outcome` ∈ ok, rejected, error |
+| `cadence_lidarr_tracked_artists` | gauge | — |
+| `cadence_book_grabs_total` | counter | `source` ∈ mam, usenet · `outcome` ∈ queued, failed |
+| `cadence_books_in_library` | gauge | — |
+| `cadence_storyteller_links` | gauge | `state` ∈ unconfigured, unlinked, linked |
+| `cadence_storyteller_position_pushes_total` | counter | `outcome` ∈ throttled, ignore (not a Storyteller book / no timeline), saved, conflict, failed |
+| `cadence_score_refreshes_total` | counter | `provider` ∈ hardcover, openlibrary · `outcome` ∈ matched, unmatched, error, throttled |
+| `cadence_ratings_total` | gauge | — |
+| `cadence_playlist_covers_generated_total` | counter | — |
+| `cadence_client_events_total` | counter | `event` (allowlist above) |
+
 ## Install
 
 Add this plugin repository to Jellyfin (**Dashboard → Plugins → Repositories → +**):

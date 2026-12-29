@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.CadenceConfig.Covers;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Logging;
 
@@ -19,16 +20,19 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
     public sealed class PlaylistCoverTask : IScheduledTask
     {
         private readonly PlaylistCoverService _service;
+        private readonly IMetrics _metrics;
         private readonly ILogger<PlaylistCoverTask> _logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="PlaylistCoverTask"/> class.
         /// </summary>
         /// <param name="service">The playlist-cover generation service.</param>
+        /// <param name="metrics">Where runs are reported.</param>
         /// <param name="logger">The logger.</param>
-        public PlaylistCoverTask(PlaylistCoverService service, ILogger<PlaylistCoverTask> logger)
+        public PlaylistCoverTask(PlaylistCoverService service, IMetrics metrics, ILogger<PlaylistCoverTask> logger)
         {
             _service = service;
+            _metrics = metrics;
             _logger = logger;
         }
 
@@ -56,9 +60,14 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
         };
 
         /// <inheritdoc />
-        public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
+        public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(progress);
+            return TaskRunRecorder.RunAsync(_metrics, TaskRunRecorder.PlaylistCovers, () => RunAsync(progress, cancellationToken), () => DateTimeOffset.UtcNow);
+        }
+
+        private async Task RunAsync(IProgress<double> progress, CancellationToken cancellationToken)
+        {
             progress.Report(0);
             var count = await _service.GenerateAsync(progress, cancellationToken).ConfigureAwait(false);
             _logger.LogInformation("Playlist cover task complete: {Count} generated.", count);

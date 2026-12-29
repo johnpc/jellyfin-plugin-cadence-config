@@ -4,7 +4,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 using Jellyfin.Plugin.CadenceConfig.Storyteller;
+using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Logging;
 
@@ -23,6 +25,8 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
         private readonly PositionService _positions;
         private readonly JellyfinBooks _jellyfin;
         private readonly StorytellerClient _client;
+        private readonly IUserManager _users;
+        private readonly IMetrics _metrics;
         private readonly ILogger<StorytellerSyncTask> _logger;
 
         /// <summary>
@@ -32,13 +36,17 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
         /// <param name="positions">Reads/writes positions.</param>
         /// <param name="jellyfin">Jellyfin plumbing.</param>
         /// <param name="client">The Storyteller client.</param>
+        /// <param name="users">Jellyfin's users (for the link census).</param>
+        /// <param name="metrics">Where runs and link states are reported.</param>
         /// <param name="logger">The logger.</param>
-        public StorytellerSyncTask(ReadAlongService readAlong, PositionService positions, JellyfinBooks jellyfin, StorytellerClient client, ILogger<StorytellerSyncTask> logger)
+        public StorytellerSyncTask(ReadAlongService readAlong, PositionService positions, JellyfinBooks jellyfin, StorytellerClient client, IUserManager users, IMetrics metrics, ILogger<StorytellerSyncTask> logger)
         {
             _readAlong = readAlong;
             _positions = positions;
             _jellyfin = jellyfin;
             _client = client;
+            _users = users;
+            _metrics = metrics;
             _logger = logger;
         }
 
@@ -69,11 +77,17 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
         }
 
         /// <inheritdoc />
-        public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
+        public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(progress);
+            return TaskRunRecorder.RunAsync(_metrics, TaskRunRecorder.StorytellerSync, () => RunAsync(progress, cancellationToken), () => DateTimeOffset.UtcNow);
+        }
+
+        private async Task RunAsync(IProgress<double> progress, CancellationToken cancellationToken)
+        {
             progress.Report(0);
             var config = Plugin.GetConfiguration();
+            StorytellerLinkCensus.Record(_metrics, config, _users.GetUsers().Select(u => u.Id));
             var baseUrl = StorytellerUrls.Base(config.StorytellerUrl);
             var links = config.StorytellerLinks ?? Array.Empty<StorytellerLink>();
             if (baseUrl == null || links.Length == 0)

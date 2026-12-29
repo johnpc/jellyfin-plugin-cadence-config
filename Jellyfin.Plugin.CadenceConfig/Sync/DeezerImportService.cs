@@ -4,34 +4,30 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.CadenceConfig.Covers;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
 using Jellyfin.Plugin.CadenceConfig.Grab;
-using MediaBrowser.Controller.Entities;
-using MediaBrowser.Controller.Entities.Audio;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 using MediaBrowser.Controller.Library;
-using MediaBrowser.Controller.Playlists;
-using MediaBrowser.Model.Entities;
-using MediaBrowser.Model.Playlists;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.CadenceConfig.Sync
 {
     /// <summary>
     /// The shared engine behind the one-shot Deezer import and the scheduled re-sync: read a public
-    /// Deezer or Apple Music playlist, match against the user's library, create/top-up the Jellyfin playlist, cover
-    /// it, and grab the missing tracks. Set math is the pure <see cref="PlaylistSync"/>/
-    /// <see cref="DeezerMatcher"/>; this is the live-Jellyfin plumbing, so it's excluded from coverage.
+    /// Deezer or Apple Music playlist, match against the user's library, create/top-up the Jellyfin playlist
+    /// (<see cref="PlaylistWriter"/>), cover it, and grab the missing tracks. Set math is the pure
+    /// <see cref="PlaylistSync"/>/<see cref="DeezerMatcher"/>; this is the live-Jellyfin plumbing, so it's excluded from coverage.
     /// </summary>
     [ExcludeFromCodeCoverage]
     public sealed class DeezerImportService
     {
         private readonly PlaylistSource _source;
         private readonly ILibraryManager _libraryManager;
-        private readonly IPlaylistManager _playlistManager;
+        private readonly PlaylistWriter _playlists;
         private readonly GrabFulfillmentService _grabFulfillment;
         private readonly PlaylistCoverService _coverService;
+        private readonly IMetrics _metrics;
         private readonly ILogger<DeezerImportService> _logger;
 
         /// <summary>
@@ -39,23 +35,26 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
         /// </summary>
         /// <param name="source">Reads the Deezer or Apple Music playlist.</param>
         /// <param name="libraryManager">Jellyfin library manager (to index audio items).</param>
-        /// <param name="playlistManager">Jellyfin playlist manager (to create/read/fill playlists).</param>
+        /// <param name="playlists">Creates, fills and publishes the mirrored Jellyfin playlists.</param>
         /// <param name="grabFulfillment">Fetches missing tracks via Music Grabber + tags them.</param>
         /// <param name="coverService">Generates the imported playlist's cover.</param>
+        /// <param name="metrics">Where imports and sync results are counted.</param>
         /// <param name="logger">The logger.</param>
         public DeezerImportService(
             PlaylistSource source,
             ILibraryManager libraryManager,
-            IPlaylistManager playlistManager,
+            PlaylistWriter playlists,
             GrabFulfillmentService grabFulfillment,
             PlaylistCoverService coverService,
+            IMetrics metrics,
             ILogger<DeezerImportService> logger)
         {
             _source = source;
             _libraryManager = libraryManager;
-            _playlistManager = playlistManager;
+            _playlists = playlists;
             _grabFulfillment = grabFulfillment;
             _coverService = coverService;
+            _metrics = metrics;
             _logger = logger;
         }
 
@@ -71,6 +70,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
         public async Task<DeezerImportResult?> ImportAsync(Guid userId, string? url, bool isPublic, CancellationToken cancellationToken)
         {
             var imported = await _source.FetchPlaylistAsync(url, cancellationToken).ConfigureAwait(false);
+            _metrics.Increment(CadenceMetrics.DeezerImports, MetricLabels.Lower(PlaylistSource.ServiceOf(url)), imported == null ? "error" : "ok");
             if (imported == null)
             {
                 return null;
@@ -80,11 +80,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
             var match = DeezerMatcher.Match(imported.Tracks, BuildLibraryIndex(userId));
 
             var existing = DeezerSubscriptionStore.Find(userId, deezerId);
-            var playlistId = await ResolvePlaylistAsync(existing, imported.Title, userId).ConfigureAwait(false);
-            var added = await AddNewTracksAsync(playlistId, userId, match.FoundItemIds).ConfigureAwait(false);
+            var playlistId = await _playlists.ResolveAsync(existing, imported.Title, userId).ConfigureAwait(false);
+            var added = await _playlists.AddNewTracksAsync(playlistId, userId, match.FoundItemIds).ConfigureAwait(false);
             if (isPublic)
             {
-                await MakePublicAsync(playlistId, cancellationToken).ConfigureAwait(false);
+                await _playlists.MakePublicAsync(playlistId, cancellationToken).ConfigureAwait(false);
             }
 
             DeezerSubscriptionStore.Save(userId, deezerId, playlistId, match.MissingArtists, NewTracks.Ids(imported.Tracks));
@@ -126,7 +126,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
             }
 
             var match = DeezerMatcher.Match(imported.Tracks, BuildLibraryIndex(subscription.UserId));
-            var added = await AddNewTracksAsync(subscription.JellyfinPlaylistId, subscription.UserId, match.FoundItemIds).ConfigureAwait(false);
+            _metrics.Add(CadenceMetrics.DeezerSyncTracks, match.FoundCount, "matched");
+            _metrics.Add(CadenceMetrics.DeezerSyncTracks, match.MissingTracks.Count, "missing");
+            var added = await _playlists.AddNewTracksAsync(subscription.JellyfinPlaylistId, subscription.UserId, match.FoundItemIds).ConfigureAwait(false);
             var fresh = NewTracks.Since(subscription.KnownTrackIds, match.MissingTracks);
             DeezerSubscriptionStore.Save(subscription.UserId, subscription.DeezerPlaylistId, subscription.JellyfinPlaylistId, match.MissingArtists, NewTracks.Ids(imported.Tracks));
 
@@ -180,62 +182,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
             return new DeezerSubscriptionStatus(sub.DeezerPlaylistId, match.MissingArtists);
         }
 
-        private async Task<string> ResolvePlaylistAsync(DeezerSubscription? existing, string title, Guid userId)
-        {
-            if (existing != null
-                && Guid.TryParse(existing.JellyfinPlaylistId, out var id)
-                && _playlistManager.GetPlaylistForUser(id, userId) != null)
-            {
-                return existing.JellyfinPlaylistId;
-            }
-
-            var created = await _playlistManager.CreatePlaylist(new PlaylistCreationRequest
-            {
-                Name = title,
-                UserId = userId,
-                MediaType = MediaType.Audio,
-            }).ConfigureAwait(false);
-            return created.Id;
-        }
-
-        private async Task<int> AddNewTracksAsync(string playlistId, Guid userId, IReadOnlyList<string> candidateIds)
-        {
-            if (!Guid.TryParse(playlistId, out var playlistGuid))
-            {
-                return 0;
-            }
-
-            var playlist = _playlistManager.GetPlaylistForUser(playlistGuid, userId);
-            var existingIds = playlist == null
-                ? Enumerable.Empty<string>()
-                : playlist.GetManageableItems().Select(entry => entry.Item2.Id.ToString("N"));
-
-            var additions = PlaylistSync.ComputeAdditions(existingIds, candidateIds);
-            if (additions.Count == 0)
-            {
-                return 0;
-            }
-
-            var itemGuids = additions.Select(id => Guid.ParseExact(id, "N")).ToArray();
-            await _playlistManager.AddItemToPlaylistAsync(playlistGuid, itemGuids, position: null, userId).ConfigureAwait(false);
-            return additions.Count;
-        }
-
         private Dictionary<TrackKey, string> BuildLibraryIndex(Guid userId) =>
             LibraryIndex.Build(_libraryManager, userId);
-
-        /// <summary>Mark the playlist public (OpenAccess) on the entity; UpdatePlaylist needs a request user.</summary>
-        private async Task MakePublicAsync(string playlistId, CancellationToken cancellationToken)
-        {
-            if (Guid.TryParse(playlistId, out var pid)
-                && _libraryManager.GetItemById(pid) is Playlist playlist
-                && !playlist.OpenAccess)
-            {
-                playlist.OpenAccess = true;
-                await playlist.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
-                _logger.LogInformation("Deezer import: marked '{Name}' public.", playlist.Name);
-            }
-        }
 
         private async Task CoverAndGrabAsync(string playlistId, IReadOnlyList<DeezerTrack> missing, CancellationToken cancellationToken)
         {

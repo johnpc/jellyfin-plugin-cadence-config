@@ -119,15 +119,31 @@ namespace Jellyfin.Plugin.CadenceConfig.Config
         public bool BookGrab { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the server collects metrics (the Jellyfin process has
+        /// <c>CADENCE_METRICS_ENABLED=true</c>). Only then does the client report its allowlisted usage
+        /// events to <c>POST /Cadence/Rum</c>; otherwise it sends nothing and the endpoint is a 404.
+        /// </summary>
+        public bool Telemetry { get; set; }
+
+        /// <summary>
         /// Builds the client-facing config from the plugin configuration, deliberately omitting every
-        /// API key and only surfacing a boolean for whether the Lidarr proxy is usable.
+        /// API key and only surfacing a boolean for whether the Lidarr proxy is usable. Telemetry reads off.
         /// </summary>
         /// <param name="config">The plugin configuration.</param>
         /// <returns>The non-secret config for the client.</returns>
-        public static CadenceConfigResult FromConfiguration(PluginConfiguration config)
+        public static CadenceConfigResult FromConfiguration(PluginConfiguration config) => FromConfiguration(config, telemetry: false);
+
+        /// <summary>
+        /// Builds the client-facing config from the plugin configuration and the metrics gate.
+        /// </summary>
+        /// <param name="config">The plugin configuration.</param>
+        /// <param name="telemetry">Whether metrics (and so the RUM endpoint) are enabled on this server.</param>
+        /// <returns>The non-secret config for the client.</returns>
+        public static CadenceConfigResult FromConfiguration(PluginConfiguration config, bool telemetry)
         {
             return new CadenceConfigResult
             {
+                Telemetry = telemetry,
                 MarlinUrl = config.MarlinUrl ?? string.Empty,
                 SignupUrl = config.SignupUrl ?? string.Empty,
                 CastReceiverAppId = config.CastReceiverAppId ?? string.Empty,

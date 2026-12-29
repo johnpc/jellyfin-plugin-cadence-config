@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Hosting;
@@ -23,6 +24,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Storyteller
         private readonly IUserDataManager _userDataManager;
         private readonly ReadAlongService _readAlong;
         private readonly PositionService _positions;
+        private readonly IMetrics _metrics;
         private readonly ILogger<PositionBridge> _logger;
         private readonly PushThrottle _throttle = new();
         private readonly ConcurrentDictionary<string, Pending> _pending = new();
@@ -34,12 +36,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Storyteller
         /// <param name="userDataManager">Jellyfin's user-data manager (the event source).</param>
         /// <param name="readAlong">Resolves books.</param>
         /// <param name="positions">Pushes positions.</param>
+        /// <param name="metrics">Where push outcomes are counted.</param>
         /// <param name="logger">The logger.</param>
-        public PositionBridge(IUserDataManager userDataManager, ReadAlongService readAlong, PositionService positions, ILogger<PositionBridge> logger)
+        public PositionBridge(IUserDataManager userDataManager, ReadAlongService readAlong, PositionService positions, IMetrics metrics, ILogger<PositionBridge> logger)
         {
             _userDataManager = userDataManager;
             _readAlong = readAlong;
             _positions = positions;
+            _metrics = metrics;
             _logger = logger;
         }
 
@@ -75,13 +79,18 @@ namespace Jellyfin.Plugin.CadenceConfig.Storyteller
             var bookKey = string.IsNullOrWhiteSpace(audio.Album) ? itemId : audio.Album;
             var now = DateTimeOffset.UtcNow;
             var pending = new Pending(e.UserId, audio.Id, itemId, PartsTimeline.TicksToSeconds(e.UserData.PlaybackPositionTicks));
-            switch (_throttle.Decide(e.UserId, bookKey, e.SaveReason, e.UserData.PlaybackPositionTicks, now))
+            var decision = _throttle.Decide(e.UserId, bookKey, e.SaveReason, e.UserData.PlaybackPositionTicks, now);
+            switch (decision)
             {
                 case PushDecision.Push:
                     _ = PushAsync(pending);
                     break;
                 case PushDecision.Throttled:
                     Defer(bookKey, pending, _throttle.RetryAfter(e.UserId, bookKey, now));
+                    _metrics.Increment(CadenceMetrics.StorytellerPositionPushes, MetricLabels.Lower(decision));
+                    break;
+                default:
+                    _metrics.Increment(CadenceMetrics.StorytellerPositionPushes, MetricLabels.Lower(decision));
                     break;
             }
         }
@@ -121,22 +130,21 @@ namespace Jellyfin.Plugin.CadenceConfig.Storyteller
             try
             {
                 var resolved = await _readAlong.ResolveAsync(userId, itemGuid, CancellationToken.None).ConfigureAwait(false);
-                if (resolved == null || resolved.Status != ReadAlongStatus.Ready)
-                {
-                    return;
-                }
-
-                var global = PartsTimeline.ToGlobal(resolved.Parts, itemId, partSeconds);
+                var global = resolved == null || resolved.Status != ReadAlongStatus.Ready ? null : PartsTimeline.ToGlobal(resolved.Parts, itemId, partSeconds);
                 if (global == null)
                 {
+                    // Not a book Storyteller knows (or no timeline yet): nothing to push.
+                    _metrics.Increment(CadenceMetrics.StorytellerPositionPushes, MetricLabels.Lower(PushDecision.Ignore));
                     return;
                 }
 
-                var outcome = await _positions.PushAsync(resolved, global.Value, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), CancellationToken.None).ConfigureAwait(false);
-                _logger.LogDebug("CadenceConfig: pushed {Seconds:F0}s of {Book} to Storyteller: {Outcome}.", global, resolved.Book?.Title, outcome);
+                var outcome = await _positions.PushAsync(resolved!, global.Value, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), CancellationToken.None).ConfigureAwait(false);
+                _metrics.Increment(CadenceMetrics.StorytellerPositionPushes, MetricLabels.Lower(outcome));
+                _logger.LogDebug("CadenceConfig: pushed {Seconds:F0}s of {Book} to Storyteller: {Outcome}.", global, resolved!.Book?.Title, outcome);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
+                _metrics.Increment(CadenceMetrics.StorytellerPositionPushes, MetricLabels.Lower(PutPositionOutcome.Failed));
                 _logger.LogWarning(ex, "CadenceConfig: Storyteller push failed.");
             }
         }

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Jellyfin.Plugin.CadenceConfig.BooksDiscover;
 using Jellyfin.Plugin.CadenceConfig.Discover;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 using NSubstitute;
 using Xunit;
 
@@ -19,6 +20,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         private readonly IBookGrabClient _bookGrab = Substitute.For<IBookGrabClient>();
         private readonly IAudiobookLibrary _library = Substitute.For<IAudiobookLibrary>();
         private readonly RecentGrabs _grabs;
+        private readonly MetricsRegistry _metrics = new(CadenceMetrics.All);
         private DateTimeOffset _clock = DateTimeOffset.Parse("2026-12-29T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
 
         public BooksDiscoverServiceTests()
@@ -33,7 +35,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             _library.Snapshot().Returns(new AudiobookSnapshot(new[] { new AudiobookEntry("phm", "Project Hail Mary", null, "Andy Weir", null) }));
         }
 
-        private BooksDiscoverService Service() => new(_catalog, _bookGrab, _library, _grabs, () => _clock);
+        private BooksDiscoverService Service() => new(_catalog, _bookGrab, _library, _grabs, () => _clock, _metrics);
 
         private static CatalogBook Book(string key, string title, string? author, int? year = null) => new() { Key = key, Title = title, Author = author, Year = year };
 
@@ -200,6 +202,20 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             queued.Status.Should().Be(GrabStatus.Queued);
             queued.Result!.Message.Should().Be("Added to Transmission");
             _grabs.Contains("The Martian", "Andy Weir").Should().BeTrue();
+
+            var text = _metrics.Render();
+            text.Should().Contain("cadence_book_grabs_total{source=\"usenet\",outcome=\"failed\"} 2", "a plain link is a Usenet grab; both refusals count")
+                .And.Contain("cadence_book_grabs_total{source=\"usenet\",outcome=\"queued\"} 1");
+        }
+
+        [Fact]
+        public async Task TakingTheLibrarySnapshot_ReportsItsSize()
+        {
+            _catalog.TrendingAsync(Ct).Returns(new[] { Book("hc:1", "Project Hail Mary", "Andy Weir") });
+
+            await Service().TrendingAsync(Ct);
+
+            _metrics.Render().Should().Contain("cadence_books_in_library 1\n");
         }
 
         [Fact]

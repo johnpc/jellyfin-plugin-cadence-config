@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 using Jellyfin.Plugin.CadenceConfig.Scores;
 using Xunit;
 
@@ -25,7 +26,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 list.Add(With(p));
             }
 
-            return new ScoreResolver(list, () => Now).ResolveAsync("anchor", Parts, "Beloved", "Toni Morrison", CancellationToken.None);
+            return new ScoreResolver(list, () => Now, NullMetrics.Instance).ResolveAsync("anchor", Parts, "Beloved", "Toni Morrison", CancellationToken.None);
         }
 
         [Fact]
@@ -71,7 +72,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         public async Task SearchesWithTheCleanedTitle_ButMatchesTheOriginal()
         {
             var provider = new FakeProvider(ScoreSource.OpenLibrary) { Hits = new[] { Hit("Harry Potter and the Sorcerer's Stone", "J.K. Rowling", 900) } };
-            var resolver = new ScoreResolver(new[] { With(provider) }, () => Now);
+            var resolver = new ScoreResolver(new[] { With(provider) }, () => Now, NullMetrics.Instance);
 
             var verdict = await resolver.ResolveAsync("a", Parts, "Harry Potter and the Sorcerer's Stone, Book 1", "J.K. Rowling", CancellationToken.None);
 
@@ -99,7 +100,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 Hits = new[] { Hit("I Can't Make This Up", "Kevin Hart", 3) },
                 HitsWithAuthor = new[] { Hit("I Can't Make This Up: Life Lessons", "Kevin Hart", 74) },
             };
-            var resolver = new ScoreResolver(new[] { With(hardcover) }, () => Now);
+            var resolver = new ScoreResolver(new[] { With(hardcover) }, () => Now, NullMetrics.Instance);
 
             var verdict = await resolver.ResolveAsync("a", Parts, "I Can't Make This Up", "Kevin Hart", CancellationToken.None);
 
@@ -160,7 +161,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 return Task.CompletedTask;
             });
             var limited = new FakeProvider(ScoreSource.Hardcover) { Failure = new ScoreProviderException("slow down", TimeSpan.FromSeconds(30)) };
-            var resolver = new ScoreResolver(new[] { (limited as IScoreProvider, throttle) }, () => Now);
+            var resolver = new ScoreResolver(new[] { (limited as IScoreProvider, throttle) }, () => Now, NullMetrics.Instance);
 
             (await resolver.ResolveAsync("a", Parts, "Beloved", "Toni Morrison", CancellationToken.None)).State.Should().Be(MatchState.Error);
             await throttle.WaitAsync(CancellationToken.None);
@@ -169,11 +170,30 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
+        public async Task EveryProviderVerdictIsCounted_ByProviderAndOutcome()
+        {
+            var metrics = new MetricsRegistry(CadenceMetrics.All);
+            var throttled = new FakeProvider(ScoreSource.Hardcover) { Failure = new ScoreProviderException("slow down", TimeSpan.FromSeconds(30)) };
+            var matched = new FakeProvider(ScoreSource.OpenLibrary) { Hits = new[] { Hit("Beloved", "Toni Morrison") } };
+            await new ScoreResolver(new[] { With(throttled), With(matched) }, () => Now, metrics).ResolveAsync("a", Parts, "Beloved", "Toni Morrison", CancellationToken.None);
+
+            var broken = new FakeProvider(ScoreSource.Hardcover) { Failure = new ScoreProviderException("boom") };
+            var miss = new FakeProvider(ScoreSource.OpenLibrary);
+            await new ScoreResolver(new[] { With(broken), With(miss) }, () => Now, metrics).ResolveAsync("b", Parts, "Nothing", string.Empty, CancellationToken.None);
+
+            var text = metrics.Render();
+            text.Should().Contain("cadence_score_refreshes_total{provider=\"hardcover\",outcome=\"throttled\"} 1")
+                .And.Contain("cadence_score_refreshes_total{provider=\"openlibrary\",outcome=\"matched\"} 1")
+                .And.Contain("cadence_score_refreshes_total{provider=\"hardcover\",outcome=\"error\"} 1")
+                .And.Contain("cadence_score_refreshes_total{provider=\"openlibrary\",outcome=\"unmatched\"} 1");
+        }
+
+        [Fact]
         public async Task CancellationStopsTheRun()
         {
             using var cts = new CancellationTokenSource();
             cts.Cancel();
-            var resolver = new ScoreResolver(new[] { With(new FakeProvider(ScoreSource.OpenLibrary)) }, () => Now);
+            var resolver = new ScoreResolver(new[] { With(new FakeProvider(ScoreSource.OpenLibrary)) }, () => Now, NullMetrics.Instance);
 
             await resolver.Invoking(r => r.ResolveAsync("a", Parts, "B", "A", cts.Token)).Should().ThrowAsync<OperationCanceledException>();
         }

@@ -1,5 +1,6 @@
 using System;
 using Jellyfin.Plugin.CadenceConfig.Api;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 
 namespace Jellyfin.Plugin.CadenceConfig.Ratings
 {
@@ -11,15 +12,18 @@ namespace Jellyfin.Plugin.CadenceConfig.Ratings
     {
         private readonly IBookRatingRepository _repository;
         private readonly Func<DateTimeOffset> _now;
+        private readonly IMetrics _metrics;
         private readonly object _gate = new();
 
         /// <summary>Initializes a new instance of the <see cref="BookRatingsService"/> class.</summary>
         /// <param name="repository">The persisted list.</param>
         /// <param name="now">The clock (UTC).</param>
-        public BookRatingsService(IBookRatingRepository repository, Func<DateTimeOffset> now)
+        /// <param name="metrics">Where the stored count is reported.</param>
+        public BookRatingsService(IBookRatingRepository repository, Func<DateTimeOffset> now, IMetrics metrics)
         {
             _repository = repository;
             _now = now;
+            _metrics = metrics;
         }
 
         /// <summary>Everything this user has rated, most recent first.</summary>
@@ -29,7 +33,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Ratings
         {
             lock (_gate)
             {
-                return BookRatingStore.ForUser(_repository.Load(), userId);
+                return BookRatingStore.ForUser(Load(), userId);
             }
         }
 
@@ -53,7 +57,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Ratings
             var stored = new BookRating { UserId = userId, ItemId = item, Rating = rating, RatedAt = _now() };
             lock (_gate)
             {
-                _repository.Save(BookRatingStore.Upsert(_repository.Load(), stored));
+                Save(BookRatingStore.Upsert(Load(), stored));
             }
 
             return new RateResult(RateOutcome.Saved, stored);
@@ -72,15 +76,28 @@ namespace Jellyfin.Plugin.CadenceConfig.Ratings
 
             lock (_gate)
             {
-                var before = _repository.Load();
+                var before = Load();
                 var after = BookRatingStore.Remove(before, userId, item);
                 if (after.Length != before.Length)
                 {
-                    _repository.Save(after);
+                    Save(after);
                 }
             }
 
             return true;
+        }
+
+        private BookRating[] Load()
+        {
+            var ratings = _repository.Load();
+            _metrics.SetGauge(CadenceMetrics.RatingsTotal, ratings.Length);
+            return ratings;
+        }
+
+        private void Save(BookRating[] ratings)
+        {
+            _repository.Save(ratings);
+            _metrics.SetGauge(CadenceMetrics.RatingsTotal, ratings.Length);
         }
     }
 }

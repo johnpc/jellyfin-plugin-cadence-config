@@ -30,6 +30,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Sync
         public static string? ParseId(string? playlistRef) =>
             AppleMusicPlaylistId.Parse(playlistRef) ?? DeezerPlaylistUrl.ParseId(playlistRef);
 
+        /// <summary>Which service a reference belongs to (Apple Music ids start with <c>pl.</c>; everything else is Deezer).</summary>
+        /// <param name="playlistRef">The reference a user pasted.</param>
+        /// <returns>The service.</returns>
+        public static PlaylistService ServiceOf(string? playlistRef) =>
+            AppleMusicPlaylistId.Parse(playlistRef) is null ? PlaylistService.Deezer : PlaylistService.AppleMusic;
+
         /// <summary>Fetches a playlist's title and tracks.</summary>
         /// <param name="playlistRef">A playlist link or bare id.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
