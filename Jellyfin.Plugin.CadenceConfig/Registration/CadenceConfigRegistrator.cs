@@ -12,6 +12,7 @@ using Jellyfin.Plugin.CadenceConfig.Lidarr;
 using Jellyfin.Plugin.CadenceConfig.Metrics;
 using Jellyfin.Plugin.CadenceConfig.Ratings;
 using Jellyfin.Plugin.CadenceConfig.Scores;
+using Jellyfin.Plugin.CadenceConfig.Shelf;
 using Jellyfin.Plugin.CadenceConfig.Storyteller;
 using Jellyfin.Plugin.CadenceConfig.Sync;
 using MediaBrowser.Common.Configuration;
@@ -129,6 +130,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
                 sp.GetRequiredService<ILogger<JsonBookRatingRepository>>()));
             serviceCollection.AddSingleton(sp => new BookRatingsService(
                 sp.GetRequiredService<IBookRatingRepository>(),
+                () => DateTimeOffset.UtcNow,
+                metrics));
+
+            // Per-user bookshelves: the same shape as ratings, their own file.
+            serviceCollection.AddSingleton<IBookShelfRepository>(sp => new JsonBookShelfRepository(
+                System.IO.Path.Combine(sp.GetRequiredService<IApplicationPaths>().DataPath, "cadence-config", "book-shelf.json"),
+                sp.GetRequiredService<ILogger<JsonBookShelfRepository>>()));
+            serviceCollection.AddSingleton(sp => new BookShelfService(
+                sp.GetRequiredService<IBookShelfRepository>(),
                 () => DateTimeOffset.UtcNow,
                 metrics));
 
