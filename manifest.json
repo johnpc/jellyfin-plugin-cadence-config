@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.0.61",
+        "changelog": "https://github.com/johnpc/jellyfin-plugin-cadence-config/releases/tag/0.0.0.61",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/johnpc/jellyfin-plugin-cadence-config/releases/download/0.0.0.61/jellyfin-plugin-cadence-config-0.0.0.61.zip",
+        "checksum": "d56fe31aec65a32c6159ea900ac16753",
+        "timestamp": "2026-12-29T21:24:11Z"
+      },
+      {
         "version": "0.0.0.60",
         "changelog": "https://github.com/johnpc/jellyfin-plugin-cadence-config/releases/tag/0.0.0.60",
         "targetAbi": "12.0.0.0",
