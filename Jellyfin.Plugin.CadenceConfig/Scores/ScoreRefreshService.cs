@@ -40,6 +40,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         /// <summary>Gets a value indicating whether a run is in progress.</summary>
         public bool Running => Volatile.Read(ref _running) == 1;
 
+        /// <summary>The title a book is searched by: its shared Album tag, else the anchor file's name.</summary>
+        /// <param name="anchor">The book's first part.</param>
+        /// <returns>The title.</returns>
+        public static string TitleOf(PartInfo anchor) => string.IsNullOrWhiteSpace(anchor.Album) ? anchor.Name : anchor.Album!;
+
         /// <summary>Runs a refresh now unless one is already running.</summary>
         /// <param name="progress">Progress 0–100.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
@@ -98,14 +103,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         {
             var grouped = PartOrder.Books(_books.AllParts());
             var now = DateTimeOffset.UtcNow;
-            var stale = grouped.Where(g => ScoreRefreshPlan.ShouldRefresh(_store.Get(g.Anchor.ItemId), now)).ToList();
+            var stale = grouped.Where(g => ScoreRefreshPlan.ShouldRefresh(_store.Get(g.Anchor.ItemId), now, TitleOf(g.Anchor), _books.AuthorOf(g.Anchor.ItemId) ?? string.Empty)).ToList();
             _logger.LogInformation("Book scores: {Books} book(s), {Stale} to look up.", grouped.Count, stale.Count);
 
             var done = 0;
             foreach (var (anchor, parts) in stale)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var title = string.IsNullOrWhiteSpace(anchor.Album) ? anchor.Name : anchor.Album!;
+                var title = TitleOf(anchor);
                 var author = _books.AuthorOf(anchor.ItemId) ?? string.Empty;
                 var partIds = parts.Select(p => p.ItemId).ToList();
                 var verdict = await _resolver.ResolveAsync(anchor.ItemId, partIds, title, author, cancellationToken).ConfigureAwait(false);

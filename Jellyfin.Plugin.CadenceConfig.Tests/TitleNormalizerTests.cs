@@ -88,6 +88,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [InlineData("The Wheel of Time: The Eye of the World", "The Wheel of Time: The Eye of the World")]
         [InlineData("01 Spin", "Spin")]
         [InlineData("Shōgun, Part One", "Shōgun")]
+        [InlineData("The Unselected Journals of Emma M. Lion: Vol. 5 (Unabridged)", "The Unselected Journals of Emma M. Lion, Vol. 5")]
+        [InlineData("The Unselected Journals of Emma M. Lion: Vol. 1: The Unselected Journals of Emma M. Lion, Book 1", "The Unselected Journals of Emma M. Lion")]
         [InlineData("  Beloved  ", "Beloved")]
         [InlineData("(Unabridged)", "(Unabridged)")]
         public void SearchTitle_DropsParentheticalsAndVolumeTails_ButNeverGoesEmpty(string title, string expected)
@@ -130,6 +132,31 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             VolumeNumbers.Of(title).Should().Be(expected);
         }
 
+        [Theory]
+        [InlineData("guns germs and steel the fate of human societies", "guns germs and steel the fates of human societies")]
+        [InlineData("4 hour workweek escape 9 5 live anywhere and join the new rich", "4 hour work week escape the 9 5 live anywhere join the new rich")]
+        public void Loose_EqualisesPluralsCompoundsAndArticles(string a, string b)
+        {
+            LooseTitle.Of(a).Should().Be(LooseTitle.Of(b));
+        }
+
+        [Fact]
+        public void Loose_KeepsDifferentTitlesApart()
+        {
+            LooseTitle.Of("stranger").Should().NotBe(LooseTitle.Of("strangers in paradise"));
+            LooseTitle.Of("dune").Should().NotBe(LooseTitle.Of("dune messiah"));
+            LooseTitle.Of("glass").Should().Be("glass", "a double-s word is not a plural");
+        }
+
+        [Fact]
+        public void Keys_FlagATitleEndingInABangOrQuestion()
+        {
+            TitleNormalizer.Keys("You're It!").Exclaims.Should().BeTrue();
+            TitleNormalizer.Keys("Do Androids Dream of Electric Sheep?").Exclaims.Should().BeTrue();
+            TitleNormalizer.Keys("You're It! (Unabridged)").Exclaims.Should().BeTrue();
+            TitleNormalizer.Keys("Beloved").Exclaims.Should().BeFalse();
+        }
+
         [Fact]
         public void Normalize_FoldsAccentsAndTrackNumbers()
         {
@@ -143,11 +170,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [Fact]
         public void LibraryAuthors_DropRolesAndNotes()
         {
-            LibraryAuthors.Names("Neil Strauss - contributor, Kevin Hart").Should().Equal("Neil Strauss", "Kevin Hart");
+            LibraryAuthors.Names("Neil Strauss - contributor, Kevin Hart").Should().Equal("Kevin Hart");
+            LibraryAuthors.Names("Karl Marx, Paul North - editor, Paul Reitter - translator").Should().Equal("Karl Marx");
+            LibraryAuthors.Names("Gregory Hays - translator").Should().BeEmpty("a translator alone is not the author; the match then needs the whole title");
             LibraryAuthors.Surnames("Marcus Aurelius, Gregory Hays/Roger Davis (Narrator)").Should().Equal(new[] { "aurelius", "hays" }, "a narrator is not an author");
             LibraryAuthors.Names("Neil Gaiman, Ray Porter - narrator, Jane Doe (Read by)").Should().Equal("Neil Gaiman");
             LibraryAuthors.Surnames("Philip K. Dick (Blade Runner)").Should().Equal("dick");
-            LibraryAuthors.Surnames("Karl Marx, Paul North - editor, Paul Reitter - translator").Should().Equal("marx", "north", "reitter");
+            LibraryAuthors.Surnames("Karl Marx, Paul North - editor, Paul Reitter - translator").Should().Equal("marx");
             LibraryAuthors.Names(null).Should().BeEmpty();
         }
 

@@ -6,9 +6,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
 {
     /// <summary>
     /// Every title the first real-library refresh (219 books, 2026-12-28) left unmatched, with the Hardcover pages the resolver
-    /// actually fetched for it (recorded live with a read:catalog token, de-duplicated by URL). Each case pins the verdict the tuned
-    /// matcher reaches on those pages: a confident, verified match, or an honest null (no rated hit of the right book, a compilation,
-    /// a volume the catalogue lacks, a derivative-only page).
+    /// actually fetched for it (recorded live with a read:catalog token, de-duplicated by URL; re-recorded for matcher version 4).
+    /// Each case pins the verdict the matcher reaches on those pages: a confident, verified match (the most-rated record of the
+    /// work), or an honest null (no rated hit of the right book, a compilation, numbered volumes only, a derivative-only page).
     /// </summary>
     public class RealLibraryRecordedTests
     {
@@ -17,8 +17,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("Do Androids Dream of Electric Sheep?", new[] { "Philip K. Dick" }, 4.00450288184438, 2776, "https://hardcover.app/books/do-androids-dream-of-electric-sheep", "Blade Runner", 1.0, false, true),
-                new("Blade Runner 2: The Edge of Human", new[] { "K.W. Jeter" }, 3.166666666666667, 6, "https://hardcover.app/books/blade-runner-2-the-edge-of-human", "Blade Runner", 2.0, false, true),
+                new("Do Androids Dream of Electric Sheep?", new[] { "Philip K. Dick" }, 4.004859611231102, 2778, "https://hardcover.app/books/do-androids-dream-of-electric-sheep", "Blade Runner", 1.0, false, true),
+                new("Blade Runner 2: The Edge of Human", new[] { "K.W. Jeter" }, 3.142857142857143, 7, "https://hardcover.app/books/blade-runner-2-the-edge-of-human", "Blade Runner", 2.0, false, true),
                 new("Blade Runner 3: Replicant Night", new[] { "K.W. Jeter" }, 3.25, 4, "https://hardcover.app/books/blade-runner-3", "Blade Runner", 3.0, false, true),
                 new("Blade Runner 4: Eye and Talon", new[] { "K.W. Jeter" }, 2.5, 2, "https://hardcover.app/books/blade-runner-4", "Blade Runner", 4.0, false, true),
                 new("Do Androids Dream of Electric Sheep? Omnibus", new[] { "Philip K. Dick", "Tony Parker", "Blond" }, 3.928571428571428, 7, "https://hardcover.app/books/do-androids-dream-of-electric-sheep-omnibus", "Do Androids Dream of Electric Sheep?: Comic Adaptation (Single Issues)", 1.0, false, true),
@@ -27,7 +27,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("Do Androids Dream of Electric Sheep?, Vol. 1", new[] { "Philip K. Dick", "Tony  Parker", "Bill Sienkiewicz" }, 3.25, 6, "https://hardcover.app/books/do-androids-dream-of-electric-sheep-vol-1", "Do Androids Dream of Electric Sheep?: Comic Adaptation (Single Issues)", 1.0, true, true),
             };
             var pick = ScoreMatcher.Pick("Blade Runner", "Philip K. Dick (Blade Runner)", hits);
-            pick.Should().BeNull();
+            pick!.Url.Should().Be("https://hardcover.app/books/blade-runner-1992");
+            pick.Count.Should().Be(4);
         }
 
         [Fact]
@@ -87,20 +88,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("The 4-Hour Workweek: Escape 95, Live Anywhere, and Join the New Rich", new[] { "Timothy Ferriss", "Ray Porter" }, 1.0, 1, "https://hardcover.app/books/the-4-hour-workweek-escape-95-live-anywhere-and-join-the-new-rich", null, null, false, true),
                 new("The 4-Hour Workweek: Escape 9-5, Live Anywhere, and Join the New Rich", System.Array.Empty<string>(), 0.0, 0, "https://hardcover.app/books/the-4-hour-workweek-1b4523ad-9153-43ff-b1e3-c4da504df4e8", null, null, false, true),
                 new("The 4-Hour Workweek: Escape 9-5, Live Anywhere, and Join the New Rich", System.Array.Empty<string>(), 0.0, 0, "https://hardcover.app/books/the-4-hour-workweek-5a405cf8-831b-4d0d-b3cd-ef51465575df", null, null, false, true),
-                new("The 4-Hour Work Week: Escape the 9-5, Live Anywhere and Join the New Rich", new[] { "Timothy Ferriss" }, 3.5875, 680, "https://hardcover.app/books/the-4-hour-work-week", null, null, false, true),
+                new("The 4-Hour Work Week: Escape the 9-5, Live Anywhere and Join the New Rich", new[] { "Timothy Ferriss" }, 3.589574155653451, 681, "https://hardcover.app/books/the-4-hour-work-week", null, null, false, true),
                 new("The 4-Hour Workweek, Expanded and Updated: Escape 9-5, Live Anywhere, and Join the New Rich", new[] { "James P. Harrison" }, 4.0, 4, "https://hardcover.app/books/the-4-hour-workweek-expanded-and-updated-escape-9-5-live-anywhere-and-join-the-new-rich", null, null, false, true),
-                new("The 4-Hour Workweek: Escape 9-5, Live Anywhere, and Join the New Rich (Expanded and Updated) by Timothy Ferriss - A Summary", System.Array.Empty<string>(), 0.0, 0, "https://hardcover.app/books/the-4-hour-workweek-escape-9-5-live-anywhere-and-join-the-new-rich-expanded-and-updated-by-timothy-ferriss-a-summary-escape-9-5-live-anywhere-and-join-the-new-rich-expanded-and-updated-by-timothy-ferriss-a-summary", null, null, false, true),
-                new("Secrets of The 4-Hour Workweek - A Companion Audio Interview With Tim Ferriss On His Book, The 4-Hour Workweek: Escape 9-5, Live Anywhere, and Join the New Rich", new[] { "Timothy Ferriss", "Joe Polish" }, 0.0, 0, "https://hardcover.app/books/secrets-of-the-4-hour-workweek-a-companion-audio-interview-with-tim-ferriss-on-his-book-the-4-hour-workweek", null, null, false, true),
-                new("The 4-Hour Workweek", new[] { "Matrix Summaries" }, 3.0, 1, "https://hardcover.app/books/the-4-hour-workweek-escape-9-5-live-anywhere-and-join-the-new-rich-expanded-and-updated-by-timothy-ferriss-a-summary", null, null, false, true),
-                new("The 4-Hour Workweek", new[] { "Timothy Ferriss" }, 0.0, 0, "https://hardcover.app/books/the-4-hour-workweek-2007", null, null, false, true),
-                new("The 4-Hour Workweek", System.Array.Empty<string>(), 0.0, 0, "https://hardcover.app/books/the-4-hour-workweek-771e5a53-f123-4fc7-b77b-27868298db91", null, null, false, true),
-                new("The 4-Hour Workweek by Timothy Ferriss | Summary Guide", new[] { "Brainy Books" }, 0.0, 0, "https://hardcover.app/books/the-4-hour-workweek-by-timothy-ferriss-summary-guide", null, null, false, true),
-                new("Summary: The 4hour workweek  Timothy Ferriss", new[] { "Must Read Summaries" }, 0.0, 0, "https://hardcover.app/books/summary-the-4hour-workweek-timothy-ferriss", null, null, false, true),
-                new("Book Review: The 4-Hour Workweek by Timothy Ferriss", new[] { "50MINUTES.COM," }, 2.0, 1, "https://hardcover.app/books/book-review-the-4-hour-workweek-by-timothy-ferriss", null, null, false, true),
-                new("Guide to Timothy Ferriss’s The 4-Hour Workweek by Instaread", new[] { "Instaread" }, 0.0, 0, "https://hardcover.app/books/guide-to-timothy-ferriss-s-the-4-hour-workweek-by-instaread", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("The 4-Hour Workweek: Escape 9-5, Live Anywhere, and Join the New Rich (Expanded and Updated)", "Timothy Ferriss", hits);
-            pick.Should().BeNull();
+            pick!.Url.Should().Be("https://hardcover.app/books/the-4-hour-work-week");
+            pick.Count.Should().Be(681);
         }
 
         [Fact]
@@ -108,7 +101,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("The Man Who Mistook His Wife for a Hat", new[] { "Oliver Sacks" }, 3.915447154471545, 615, "https://hardcover.app/books/the-man-who-mistook-his-wife-for-a-hat", null, null, false, true),
+                new("The Man Who Mistook His Wife for a Hat", new[] { "Oliver Sacks" }, 3.915584415584416, 616, "https://hardcover.app/books/the-man-who-mistook-his-wife-for-a-hat", null, null, false, true),
                 new("Awakenings / A Leg to Stand On / The Man Who Mistook his Wife for a Hat / Seeing Voices", new[] { "Oliver Sacks" }, 3.5, 2, "https://hardcover.app/books/awakenings-a-leg-to-stand-on-the-man-who-mistook-his-wife-for-a-hat-seeing-voices", null, null, true, true),
                 new("Books by Oliver Sacks: The Man Who Mistook His Wife for a Hat / An Anthropologist on Mars/Musicophilia: Tales of Music and the Brain", System.Array.Empty<string>(), 0.0, 0, "https://hardcover.app/books/books-by-oliver-sacks", null, null, false, true),
                 new("An Analysis of Oliver Sacks's The Man Who Mistook His Wife for a Hat and Other Clinical Tales", new[] { "Dario Krpan" }, 0.0, 0, "https://hardcover.app/books/an-analysis-of-oliver-sackss-the-man-who-mistook-his-wife-for-a-hat-and-other-clinical-tales", null, null, false, true),
@@ -116,7 +109,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             };
             var pick = ScoreMatcher.Pick("The Man Who Mistook His Wife for a Hat: and Other Clinical Tales", "Oliver Sacks", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/the-man-who-mistook-his-wife-for-a-hat");
-            pick.Count.Should().Be(615);
+            pick.Count.Should().Be(616);
         }
 
         [Fact]
@@ -129,11 +122,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("We are Legion", new[] { "Amy Vaughan" }, 0.0, 0, "https://hardcover.app/books/we-are-legion-2010", null, null, false, true),
                 new("We Are Legion", new[] { "Shane Bowen" }, 0.0, 0, "https://hardcover.app/books/we-are-legion-2018", null, null, false, true),
                 new("We Are Legion (Book #1): A RealRPG Action Adventure Series", new[] { "Dmitry Dornichev", "Evgeny Fox" }, 4.0, 6, "https://hardcover.app/books/we-are-legion-book-1", "We Are Legion", 1.0, false, true),
-                new("We Are Legion (We Are Bob)", new[] { "Dennis E. Taylor" }, 4.229348277293483, 2409, "https://hardcover.app/books/we-are-legion-we-are-bob-2016", "Bobiverse", 1.0, false, true),
+                new("We Are Legion (We Are Bob)", new[] { "Dennis E. Taylor" }, 4.229253112033195, 2410, "https://hardcover.app/books/we-are-legion-we-are-bob-2016", "Bobiverse", 1.0, false, true),
             };
             var pick = ScoreMatcher.Pick("01 We Are Legion (We Are Bob)", "Dennis E. Taylor (Bobiverse)", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/we-are-legion-we-are-bob-2016");
-            pick.Count.Should().Be(2409);
+            pick.Count.Should().Be(2410);
         }
 
         [Fact]
@@ -144,7 +137,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("Witch: A Tale of Terror", new[] { "Charles Mackay", "Sam Harris", "Sam Harris" }, 2.666666666666667, 3, "https://hardcover.app/books/witch-a-tale-of-terror", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("Witch: A Tale of Terror", "Charles MacKay, Sam Harris - introduction", hits);
-            pick.Should().BeNull();
+            pick!.Url.Should().Be("https://hardcover.app/books/witch-a-tale-of-terror");
+            pick.Count.Should().Be(3);
         }
 
         [Fact]
@@ -155,7 +149,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("You Ought to Know Adam Wade", new[] { "Adam Wade" }, 3.0, 3, "https://hardcover.app/books/you-ought-to-know-adam-wade", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("You Ought to Know Adam Wade", "Adam Wade", hits);
-            pick.Should().BeNull();
+            pick!.Url.Should().Be("https://hardcover.app/books/you-ought-to-know-adam-wade");
+            pick.Count.Should().Be(3);
         }
 
         [Fact]
@@ -171,7 +166,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("You're It!: On Hiding, Seeking, and Being Found", new[] { "Alan Watts" }, 4.0, 1, "https://hardcover.app/books/youre-it-on-hiding-seeking-and-being-found-2009", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("You're It!", "Alan Watts", hits);
-            pick.Should().BeNull();
+            pick!.Url.Should().Be("https://hardcover.app/books/youre-it-on-hiding-seeking-and-being-found");
+            pick.Count.Should().Be(9);
         }
 
         [Fact]
@@ -184,7 +180,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("A New Science of Heaven: How the new science of plasma physics is shedding light on spiritual experience", new[] { "Robert K.G. Temple" }, 0.0, 0, "https://hardcover.app/books/a-new-science-of-heaven-how-the-new-science-of-plasma-physics-is-shedding-light-on-spiritual-experience", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("A New Science of Heaven", "Robert Temple", hits);
-            pick.Should().BeNull();
+            pick!.Url.Should().Be("https://hardcover.app/books/a-new-science-of-heaven-2022");
+            pick.Count.Should().Be(1);
         }
 
         [Fact]
@@ -231,7 +228,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("Mon Cher Amour: The Love Letters of Albert Camus and Maria Casares, 1944-1959", new[] { "Albert Camus", "Sandra Smith", "Cory Stockwell" }, 0.0, 0, "https://hardcover.app/books/mon-cher-amour", null, null, false, true),
                 new("Albert Camus", new[] { "Catherine Camus", "Marcelle Mahasela" }, 0.0, 0, "https://hardcover.app/books/albert-camus-2012", null, null, false, true),
                 new("La Peste d'Albert Camus", new[] { "Bernard Alluin", "Albert Camus" }, 0.0, 0, "https://hardcover.app/books/la-peste-dalbert-camus", null, null, false, true),
-                new("The Stranger", new[] { "Albert Camus", "Matthew Ward" }, 3.972778981581798, 3692, "https://hardcover.app/books/the-stranger", null, null, false, true),
+                new("The Stranger", new[] { "Albert Camus", "Matthew Ward" }, 3.972936400541272, 3695, "https://hardcover.app/books/the-stranger", null, null, false, true),
                 new("At the Existentialist Café: Freedom, Being, and Apricot Cocktails with Jean-Paul Sartre, Simone de Beauvoir, Albert Camus, Martin Heidegger, Maurice Merleau-Ponty and Others", new[] { "Sarah Bakewell" }, 4.777777777777778, 9, "https://hardcover.app/books/at-the-existentialist-cafe-freedom-being-and-apricot-cocktails-with-jean-paul-sartre-simone-de-beauvoir-albert-camus-martin-heidegger-maurice-merleau-ponty-and-others", null, null, false, true),
                 new("Albert Camus / The Outsider", System.Array.Empty<string>(), 3.6, 5, "https://hardcover.app/books/albert-camus-the-outsider", null, null, false, true),
                 new("A Life Worth Living: Albert Camus and the Quest for Meaning", new[] { "Robert Zaretsky" }, 4.0, 1, "https://hardcover.app/books/a-life-worth-living", null, null, false, true),
@@ -245,13 +242,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("Atomic habits: An Easy & Proven Way to Build Good Habits & Break Bad Ones", new[] { "James Clear" }, 4.176322839919625, 2986, "https://hardcover.app/books/atomic-habits", null, null, false, true),
+                new("Atomic habits: An Easy & Proven Way to Build Good Habits & Break Bad Ones", new[] { "James Clear" }, 4.17675585284281, 2990, "https://hardcover.app/books/atomic-habits", null, null, false, true),
                 new("SUMMARY OF ATOMIC HABITS BY JAMES CLEAR : TINY CHANGES, REMARKABLE RESULTS. AN EASY AND PROVEN WAY TO BUILD GOOD HABITS AND BREAK BAD ONES.", new[] { "Podium Press" }, 0.0, 0, "https://hardcover.app/books/summary-of-atomic-habits-by-james-clear-tiny-changes-remarkable-results-an-easy-and-proven-way-to-build-good-habits-and-break-bad-ones", null, null, false, true),
                 new("Summary: Atomic Habits by James Clear: An Easy & Proven Way to Build Good Habits & Break Bad Ones. Tiny Changes, Remarkable Results.", new[] { "James Clarence" }, 0.0, 0, "https://hardcover.app/books/summary-atomic-habits-by-james-clear-an-easy-proven-way-to-build-good-habits-break-bad-ones-tiny-changes-remarkable-results", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("Atomic Habits: Tiny Changes, Remarkable Results", "James Clear", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/atomic-habits");
-            pick.Count.Should().Be(2986);
+            pick.Count.Should().Be(2990);
         }
 
         [Fact]
@@ -291,7 +288,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("Exhalation", new[] { "Ted Chiang" }, 4.297900262467191, 1143, "https://hardcover.app/books/exhalation", null, null, false, true),
+                new("Exhalation", new[] { "Ted Chiang" }, 4.298076923076923, 1144, "https://hardcover.app/books/exhalation", null, null, false, true),
                 new("\"Exhalation", new[] { "Alexandra Fol" }, 0.0, 0, "https://hardcover.app/books/exhalation-2013", null, null, false, true),
                 new("Ted Chiang - Exhalation Stories", new[] { "F. Scott Fitzgerald" }, 4.0, 1, "https://hardcover.app/books/ted-chiang-exhalation-stories", null, null, false, true),
                 new("An Exhalation of Dead Things", new[] { "Savannah Slone" }, 0.0, 0, "https://hardcover.app/books/an-exhalation-of-dead-things", null, null, false, true),
@@ -299,7 +296,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             };
             var pick = ScoreMatcher.Pick("Exhalation: Stories", "Ted Chiang", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/exhalation");
-            pick.Count.Should().Be(1143);
+            pick.Count.Should().Be(1144);
         }
 
         [Fact]
@@ -325,14 +322,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             {
                 new("An Analysis of Jared Diamond's Guns, Germs & Steel: The Fate of Human Societies", new[] { "Riley Quinn (Macat)" }, 0.0, 0, "https://hardcover.app/books/an-analysis-of-jared-diamonds-guns-germs-steel", null, null, false, true),
                 new("Guns, Germs, and Steel", new[] { "Frederic P.  Miller", "Agnes F. Vandome", "John McBrewster" }, 4.166666666666667, 3, "https://hardcover.app/books/guns-germs-and-steel-2010", null, null, false, true),
-                new("Guns, Germs, and Steel: The Fates of Human Societies", new[] { "Jared Diamond" }, 3.911073825503356, 894, "https://hardcover.app/books/guns-germs-and-steel", "Civilizations Rise and Fall", 1.0, false, true),
+                new("Guns, Germs, and Steel: The Fates of Human Societies", new[] { "Jared Diamond" }, 3.911173184357542, 895, "https://hardcover.app/books/guns-germs-and-steel", "Civilizations Rise and Fall", 1.0, false, true),
                 new("Critical Summary of Guns, Germs, and Steel - The Fates of Human Societies by Jared Diamond", new[] { "Dennis Bergot" }, 0.0, 0, "https://hardcover.app/books/critical-summary-of-guns-germs-and-steel-the-fates-of-human-societies-by-jared-diamond", null, null, false, true),
                 new("A Macat analysis of Jared Diamond's Guns, Germs, and Steel", new[] { "Riley Quinn (Macat)" }, 0.0, 0, "https://hardcover.app/books/a-macat-analysis-of-jared-diamonds-guns-germs-and-steel", null, null, false, true),
-                new("Summary and Analysis of Guns, Germs, and Steel: The Fates of Human Societies: Based on the Book by Jared Diamond", new[] { "Worth Books" }, 0.0, 0, "https://hardcover.app/books/summary-and-analysis-of-guns-germs-and-steel-the-fates-of-human-societies-based-on-the-book-by-jared-diamond", null, null, false, true),
-                new("Quicklet on Guns, Germs, and Steel by Jared Diamond", new[] { "Nicole Silvester" }, 0.0, 0, "https://hardcover.app/books/quicklet-on-guns-germs-and-steel-by-jared-diamond", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("Guns, Germs and Steel: The Fate of Human Societies (Unabridged)", "Jared Diamond", hits);
-            pick.Should().BeNull();
+            pick!.Url.Should().Be("https://hardcover.app/books/guns-germs-and-steel");
+            pick.Count.Should().Be(895);
         }
 
         [Fact]
@@ -368,7 +364,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("Meditations", new[] { "Marcus Aurelius", "Martin Hammond", "Albert Wittstock", "عادل مصطفى", "Simone Mooij-Valk", "Diskin Clay" }, 4.168181818181818, 1100, "https://hardcover.app/books/meditations", null, null, false, true),
+                new("Meditations", new[] { "Marcus Aurelius", "Martin Hammond", "Albert Wittstock", "عادل مصطفى", "Simone Mooij-Valk", "Diskin Clay" }, 4.168937329700272, 1101, "https://hardcover.app/books/meditations", null, null, false, true),
                 new("第一哲学沉思集", new[] { "René Descartes" }, 3.796610169491526, 59, "https://hardcover.app/books/with-selections-from-the-objections-and-replies-1641", "Cambridge Philosophical Texts in Context", null, false, true),
                 new("Meditations: The Annotated Edition", new[] { "Marcus Aurelius", "Robin Waterfield" }, 3.944444444444444, 9, "https://hardcover.app/books/meditations-the-annotated-edition", null, null, false, true),
                 new("Meditations", new[] { "René Descartes" }, 3.5, 2, "https://hardcover.app/books/meditations-1641", null, null, false, true),
@@ -376,7 +372,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             };
             var pick = ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Gregory Hays/Roger Davis (Narrator)", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/meditations");
-            pick.Count.Should().Be(1100);
+            pick.Count.Should().Be(1101);
         }
 
         [Fact]
@@ -387,7 +383,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("My Macaroni and Cheese Is a Lesbian Also She Is My Lawyer", new[] { "Chuck Tingle", "Georgia Bird" }, 2.5, 2, "https://hardcover.app/books/my-macaroni-and-cheese-is-a-lesbian-also-she-is-my-lawyer", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("My Macaroni and Cheese Is a Lesbian Also She Is My Lawyer (Unabridged)", "Chuck Tingle", hits);
-            pick.Should().BeNull();
+            pick!.Url.Should().Be("https://hardcover.app/books/my-macaroni-and-cheese-is-a-lesbian-also-she-is-my-lawyer");
+            pick.Count.Should().Be(2);
         }
 
         [Fact]
@@ -440,7 +437,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("Content Inc.: How Entrepreneurs Use Content to Build Massive Audiences and Create Radically Successful Businesses", new[] { "Joe Pulizzi" }, 4.0, 1, "https://hardcover.app/books/content-inc-how-entrepreneurs-use-content-to-build-massive-audiences-and-create-radically-successful-businesses", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("Radically Content: Being Satisfied in an Endlessly Dissatisfied World", "Jamie Varon", hits);
-            pick.Should().BeNull();
+            pick!.Url.Should().Be("https://hardcover.app/books/radically-content");
+            pick.Count.Should().Be(2);
         }
 
         [Fact]
@@ -500,7 +498,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("The Stranger", new[] { "Albert Camus", "Matthew Ward" }, 3.972778981581798, 3692, "https://hardcover.app/books/the-stranger", null, null, false, true),
+                new("The Stranger", new[] { "Albert Camus", "Matthew Ward" }, 3.972936400541272, 3695, "https://hardcover.app/books/the-stranger", null, null, false, true),
                 new("The Stranger", new[] { "Harlan Coben" }, 3.648550724637681, 138, "https://hardcover.app/books/the-stranger-2015", null, null, false, true),
                 new("The Stranger", new[] { "Katherine Applegate" }, 3.833333333333333, 51, "https://hardcover.app/books/the-stranger-1997", "Animorphs", 7.0, false, true),
                 new("The Stranger", new[] { "Harold Bloom" }, 4.366666666666667, 15, "https://hardcover.app/books/the-stranger-275e942b-d4e4-4c4c-a839-b1b4b5198832", null, null, false, true),
@@ -508,7 +506,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             };
             var pick = ScoreMatcher.Pick("The Stranger: International Edition", "Albert Camus", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/the-stranger");
-            pick.Count.Should().Be(3692);
+            pick.Count.Should().Be(3695);
         }
 
         [Fact]
@@ -516,7 +514,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("The Unselected Journals of Emma M. Lion, Vol. 1", new[] { "Beth Brower" }, 3.938172043010753, 186, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-1", "The Unselected Journals of Emma M. Lion", 1.0, false, true),
+                new("The Unselected Journals of Emma M. Lion, Vol. 1", new[] { "Beth Brower" }, 3.941176470588236, 187, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-1", "The Unselected Journals of Emma M. Lion", 1.0, false, true),
                 new("The Unselected Journals of Emma M. Lion:, Vol. 2", new[] { "Beth Brower" }, 4.2578125, 128, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-2-una-senorita-muy-poco-victoriana-2019", "The Unselected Journals of Emma M. Lion", 2.0, false, true),
                 new("The Unselected Journals of Emma M. Lion, Vol. 3", new[] { "Beth Brower" }, 4.306451612903226, 93, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-3", "The Unselected Journals of Emma M. Lion", 3.0, false, true),
                 new("The Unselected Journals of Emma M. Lion, Vol. 4", new[] { "Beth Brower" }, 4.526315789473684, 76, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-4", "The Unselected Journals of Emma M. Lion", 4.0, false, true),
@@ -524,7 +522,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             };
             var pick = ScoreMatcher.Pick("The Unselected Journals of Emma M. Lion: Vol. 1: The Unselected Journals of Emma M. Lion, Book 1", "Beth Brower", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-1");
-            pick.Count.Should().Be(186);
+            pick.Count.Should().Be(187);
         }
 
         [Fact]
@@ -532,7 +530,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("The Unselected Journals of Emma M. Lion, Vol. 1", new[] { "Beth Brower" }, 3.938172043010753, 186, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-1", "The Unselected Journals of Emma M. Lion", 1.0, false, true),
+                new("The Unselected Journals of Emma M. Lion, Vol. 1", new[] { "Beth Brower" }, 3.941176470588236, 187, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-1", "The Unselected Journals of Emma M. Lion", 1.0, false, true),
                 new("The Unselected Journals of Emma M. Lion:, Vol. 2", new[] { "Beth Brower" }, 4.2578125, 128, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-2-una-senorita-muy-poco-victoriana-2019", "The Unselected Journals of Emma M. Lion", 2.0, false, true),
                 new("The Unselected Journals of Emma M. Lion, Vol. 3", new[] { "Beth Brower" }, 4.306451612903226, 93, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-3", "The Unselected Journals of Emma M. Lion", 3.0, false, true),
                 new("The Unselected Journals of Emma M. Lion, Vol. 4", new[] { "Beth Brower" }, 4.526315789473684, 76, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-4", "The Unselected Journals of Emma M. Lion", 4.0, false, true),
@@ -548,11 +546,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("The Unselected Journals of Emma M. Lion, Vol. 1", new[] { "Beth Brower" }, 3.938172043010753, 186, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-1", "The Unselected Journals of Emma M. Lion", 1.0, false, true),
-                new("The Unselected Journals of Emma M. Lion:, Vol. 2", new[] { "Beth Brower" }, 4.2578125, 128, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-2-una-senorita-muy-poco-victoriana-2019", "The Unselected Journals of Emma M. Lion", 2.0, false, true),
                 new("The Unselected Journals of Emma M. Lion, Vol. 3", new[] { "Beth Brower" }, 4.306451612903226, 93, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-3", "The Unselected Journals of Emma M. Lion", 3.0, false, true),
-                new("The Unselected Journals of Emma M. Lion, Vol. 4", new[] { "Beth Brower" }, 4.526315789473684, 76, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-4", "The Unselected Journals of Emma M. Lion", 4.0, false, true),
-                new("The Unselected Journals of Emma M. Lion, Vol. 6", new[] { "Beth Brower" }, 4.637931034482759, 58, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-6", "The Unselected Journals of Emma M. Lion", 6.0, false, true),
+                new("The Unselected Journals of Emma M. Lion:, Vol. 3", new[] { "Beth Brower" }, 0.0, 0, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-3-2020", "The Unselected Journals of Emma M. Lion", 3.0, false, true),
             };
             var pick = ScoreMatcher.Pick("The Unselected Journals of Emma M. Lion: Vol. 3 (Unabridged)", "Beth Brower", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-3");
@@ -564,11 +559,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("The Unselected Journals of Emma M. Lion, Vol. 1", new[] { "Beth Brower" }, 3.938172043010753, 186, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-1", "The Unselected Journals of Emma M. Lion", 1.0, false, true),
-                new("The Unselected Journals of Emma M. Lion:, Vol. 2", new[] { "Beth Brower" }, 4.2578125, 128, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-2-una-senorita-muy-poco-victoriana-2019", "The Unselected Journals of Emma M. Lion", 2.0, false, true),
-                new("The Unselected Journals of Emma M. Lion, Vol. 3", new[] { "Beth Brower" }, 4.306451612903226, 93, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-3", "The Unselected Journals of Emma M. Lion", 3.0, false, true),
                 new("The Unselected Journals of Emma M. Lion, Vol. 4", new[] { "Beth Brower" }, 4.526315789473684, 76, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-4", "The Unselected Journals of Emma M. Lion", 4.0, false, true),
-                new("The Unselected Journals of Emma M. Lion, Vol. 6", new[] { "Beth Brower" }, 4.637931034482759, 58, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-6", "The Unselected Journals of Emma M. Lion", 6.0, false, true),
+                new("The Unselected Journals of Emma M. Lion:, Vol. 4", new[] { "Beth Brower" }, 0.0, 0, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-4-2021", "The Unselected Journals of Emma M. Lion", 4.0, false, true),
             };
             var pick = ScoreMatcher.Pick("The Unselected Journals of Emma M. Lion: Vol. 4 (Unabridged)", "Beth Brower", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-4");
@@ -580,14 +572,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("The Unselected Journals of Emma M. Lion, Vol. 1", new[] { "Beth Brower" }, 3.938172043010753, 186, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-1", "The Unselected Journals of Emma M. Lion", 1.0, false, true),
-                new("The Unselected Journals of Emma M. Lion:, Vol. 2", new[] { "Beth Brower" }, 4.2578125, 128, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-2-una-senorita-muy-poco-victoriana-2019", "The Unselected Journals of Emma M. Lion", 2.0, false, true),
-                new("The Unselected Journals of Emma M. Lion, Vol. 3", new[] { "Beth Brower" }, 4.306451612903226, 93, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-3", "The Unselected Journals of Emma M. Lion", 3.0, false, true),
-                new("The Unselected Journals of Emma M. Lion, Vol. 4", new[] { "Beth Brower" }, 4.526315789473684, 76, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-4", "The Unselected Journals of Emma M. Lion", 4.0, false, true),
-                new("The Unselected Journals of Emma M. Lion, Vol. 6", new[] { "Beth Brower" }, 4.637931034482759, 58, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-6", "The Unselected Journals of Emma M. Lion", 6.0, false, true),
+                new("The Unselected Journals of Emma M. Lion, Vol. 5", new[] { "Beth Brower" }, 4.549180327868853, 61, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-5", "The Unselected Journals of Emma M. Lion", 5.0, false, true),
+                new("The Unselected Journals of Emma M. Lion:, Vol. 5", new[] { "Beth Brower" }, 0.0, 0, "https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-5-2021", "The Unselected Journals of Emma M. Lion", 5.0, false, true),
             };
             var pick = ScoreMatcher.Pick("The Unselected Journals of Emma M. Lion: Vol. 5 (Unabridged)", "Beth Brower", hits);
-            pick.Should().BeNull();
+            pick!.Url.Should().Be("https://hardcover.app/books/the-unselected-journals-of-emma-m-lion-vol-5");
+            pick.Count.Should().Be(61);
         }
 
         [Fact]
@@ -602,7 +592,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("HEALING THE SHADOW - UNLEASH THE POWER WITHIN: Turn Your Biggest Fear into Your Greatest Opportunity", new[] { "K. G. Stiles" }, 0.0, 0, "https://hardcover.app/books/healing-the-shadow-unleash-the-power-within", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("Unleash the Power Within: Personal Coaching from Anthony Robbins that Will Transform Your Life!", "Tony Robbins", hits);
-            pick.Should().BeNull();
+            pick!.Url.Should().Be("https://hardcover.app/books/unleash-the-power-within-personal-coaching-from-anthony-robbins-that-will-transform-your-life-2012");
+            pick.Count.Should().Be(1);
         }
 
         [Fact]
@@ -611,7 +602,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             var hits = new ScoreCandidate[]
             {
                 new("Shōgun", new[] { "James Clavell" }, 4.328057553956834, 695, "https://hardcover.app/books/shogun", "Asian Saga: Chronological Order", 1.0, false, true),
-                new("Shōgun: Part One", new[] { "James Clavell" }, 4.450704225352113, 71, "https://hardcover.app/books/shogun-part-one-1975", "Asian Saga: Chronological Order", 1.1, false, true),
+                new("Shōgun: Part One", new[] { "James Clavell" }, 4.452054794520548, 73, "https://hardcover.app/books/shogun-part-one-1975", "Asian Saga: Chronological Order", 1.1, false, true),
                 new("Shōgun: Part Two", new[] { "James Clavell", "Ralph Lister" }, 4.4375, 40, "https://hardcover.app/books/shogun-part-two", "Asian Saga: Chronological Order", 1.2, false, true),
                 new("One Piece, Vol. 104 : Shogun of Wano, Kozuki Momonosuke", new[] { "Eiichiro Oda", "Eiichiro Oda", "Eiichiro Oda", "Stephen Paul", "Alexis Kirsch" }, 4.580645161290323, 31, "https://hardcover.app/books/one-piece-vol-104-shogun-of-wano-kozuki-momonosuke", "One Piece", 104.0, false, true),
                 new("A Brief History of Japan: Samurai, Shogun and Zen: The Extraordinary Story of the Land of the Rising Sun", new[] { "Jonathan Clements" }, 3.958333333333333, 24, "https://hardcover.app/books/a-brief-history-of-japan", "A Brief History of Asia", null, false, true),
@@ -626,15 +617,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("1984", new[] { "George Orwell", "Peter Hobley Davison", "Shepard Fairey" }, 4.253753401520128, 10657, "https://hardcover.app/books/1984", null, null, false, true),
-                new("1984 / Animal Farm", new[] { "George Orwell" }, 4.234991423670669, 583, "https://hardcover.app/books/1984-animal-farm-1945", null, null, true, true),
+                new("1984", new[] { "George Orwell", "Peter Hobley Davison", "Shepard Fairey" }, 4.254076468934495, 10671, "https://hardcover.app/books/1984", null, null, false, true),
+                new("1984 / Animal Farm", new[] { "George Orwell" }, 4.236301369863014, 584, "https://hardcover.app/books/1984-animal-farm-1945", null, null, true, true),
                 new("Nineteen Eighty-Four: The Graphic Novel", new[] { "Fido Nesti", "George Orwell" }, 4.321428571428571, 42, "https://hardcover.app/books/nineteen-eighty-four-the-graphic-novel-2020", null, null, false, true),
                 new("1984 (Xavier Coste Graphic Novel)", new[] { "Xavier  Coste", "Xavier  Coste", "George Orwell" }, 3.7, 10, "https://hardcover.app/books/1984-xavier-coste-graphic-novel", null, null, false, true),
                 new("Prince and the Purple Rain Era Studio Sessions: 1983 and 1984", new[] { "Duane Tudahl", "Ahmir \"Questlove\" Thompson" }, 4.6, 5, "https://hardcover.app/books/prince-and-the-purple-rain-era-studio-sessions", "Prince Studio Sessions", 1.0, false, true),
             };
             var pick = ScoreMatcher.Pick("George Orwell’s 1984", "George Orwell, Joe White - adaptation", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/1984");
-            pick.Count.Should().Be(10657);
+            pick.Count.Should().Be(10671);
         }
     }
 }

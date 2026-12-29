@@ -91,7 +91,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             var cut = SubtitleCut(cleaned);
             if (cut > 0 && Blurb().IsMatch(cleaned[(cut + 1)..].TrimStart('-', ' ')))
             {
-                cleaned = cleaned[..cut].Trim();
+                // Keep a tail that is NOTHING BUT a volume ("…: Vol. 5 (Unabridged)"): the catalogue lists the series' volumes under
+                // the series name and a bare head would return the first few, not Vol. 5.
+                var tailKey = Normalize(cleaned[(cut + 1)..]);
+                var volume = BareVolume().IsMatch(tailKey) ? VolumeNumbers.Of(cleaned[(cut + 1)..]) : null;
+                cleaned = cleaned[..cut].Trim() + (volume == null ? string.Empty : $", Vol. {volume}");
             }
 
             return cleaned.Length == 0 ? title.Trim() : cleaned;
@@ -108,13 +112,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             return cut > 0 ? Spaces().Replace(text[..cut], " ").Trim() : string.Empty;
         }
 
-        /// <summary>The normalised key of a catalogue title's own head — the part before its first ":" / " - " / "," / "(" — or
-        /// empty when the title has no such subtitle.</summary>
+        /// <summary>The normalised key of a catalogue title's own head — the part before its first ":" / " - " / "," / "(" / "! " /
+        /// "? " — or empty when the title has no such subtitle.</summary>
         /// <param name="candidateTitle">The hit's raw title.</param>
         /// <returns>The head key, or empty.</returns>
         public static string CandidateHead(string candidateTitle)
         {
-            var cuts = new[] { candidateTitle.IndexOf(':', StringComparison.Ordinal), candidateTitle.IndexOf(" - ", StringComparison.Ordinal), candidateTitle.IndexOf(',', StringComparison.Ordinal), candidateTitle.IndexOf('(', StringComparison.Ordinal) }
+            var cuts = new[]
+                {
+                    candidateTitle.IndexOf(':', StringComparison.Ordinal), candidateTitle.IndexOf(" - ", StringComparison.Ordinal), candidateTitle.IndexOf(',', StringComparison.Ordinal),
+                    candidateTitle.IndexOf('(', StringComparison.Ordinal), candidateTitle.IndexOf("! ", StringComparison.Ordinal), candidateTitle.IndexOf("? ", StringComparison.Ordinal),
+                }
                 .Where(i => i > 0).ToList();
             return cuts.Count == 0 ? string.Empty : Normalize(candidateTitle[..cuts.Min()]);
         }
@@ -143,16 +151,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
 
             var text = LibraryTitle(title, author);
             var full = Normalize(text);
+            var exclaims = Parenthetical().Replace(text, " ").TrimEnd().EndsWith('!') || Parenthetical().Replace(text, " ").TrimEnd().EndsWith('?');
             var cut = SubtitleCut(text);
             if (cut < 0)
             {
-                return new TitleKeys(full, string.Empty, string.Empty);
+                return new TitleKeys(full, string.Empty, string.Empty, false, exclaims);
             }
 
             var rawTail = text[(cut + 1)..].TrimStart('-', ' ');
             var head = Normalize(text[..cut]);
             var tail = Normalize(rawTail);
-            return new TitleKeys(full, head == full ? string.Empty : head, tail == full ? string.Empty : tail, Blurb().IsMatch(Parenthetical().Replace(rawTail, " ").Trim()));
+            return new TitleKeys(full, head == full ? string.Empty : head, tail == full ? string.Empty : tail, Blurb().IsMatch(Parenthetical().Replace(rawTail, " ").Trim()), exclaims);
         }
 
         /// <summary>Parentheticals and brackets, including their contents.</summary>
@@ -215,6 +224,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             + @"|^(?:(?:the|a|an|unabridged|abridged|edition|deluxe|collection|collectors?|anniversary|special|complete|illustrated|annotated|revised|expanded|\d+(?:st|nd|rd|th))\s*)+$",
             RegexOptions.IgnoreCase)]
         private static partial Regex Blurb();
+
+        [GeneratedRegex(@"^(vol|volume|book|part|no) (" + NumberWords + @")$")]
+        private static partial Regex BareVolume();
 
         [GeneratedRegex(@"(?<=\w)'(?=\w)")]
         private static partial Regex Apostrophe();

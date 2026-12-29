@@ -244,33 +244,41 @@ row, "★ 4.3 · 12,345 ratings on Hardcover" on the book's page. Goodreads has 
 Jellyfin audiobooks usually carry no ISBN, so books are matched by **title + author**. First the
 library title is cleaned of its own noise: a leading track number ("01 Spin"), a trailing " - Author"
 or leading "Author's " that names the book's own author, parentheticals ("(Unabridged)"), ", Book N"
-tails. Then a hit counts only when its normalised title equals the library title; or equals the part
-AFTER a ":" subtitle when that part is a book ("The Wheel of Time: The Eye of the World"); or equals
-the part BEFORE it when the part after is a blurb or edition note ("A Novel", "Mistborn, Book 1",
-"Penguin Classics", "International Edition", "A New Translation", "Stories"); or is the swapped
-catalogue shape "Series: Title"; or the library title is the hit's own head before a real subtitle
-separator; or the two share a head ("Atomic Habits: Tiny Changes…" vs "Atomic habits: An Easy &
-Proven Way…") **and Hardcover says the hit is standalone** — not a compilation, in no series — so a
-series page or a sibling can never score a book. On top of that: any of the library's authors must
-appear among the hit's authors (roles like "- editor" are dropped; with no author at all only the
-whole title counts, unless the title's tail IS the hit's author — "Night Road - Kristin Hannah");
-the hit needs at least **5 ratings**; volume numbers must agree when both sides state one ("Vol. 3");
-a hit shorter than the library title never matches by prefix; a head or tail under six letters never
-stands alone ("Dune: House Atreides" never inherits "Dune"); a head that is the author's own name is a
-compilation ("Albert Camus: The Plague, The Outsider & More"); and hits that read as commentary,
-collections, Hardcover-flagged compilations or split editions — "Summary and Analysis of … by Andy
-Weir", "Toni Morrison's Beloved", "Study Guide to …", "Box Set", "(3 of 3)", "A / B / C" — are
-refused. Live Hardcover searches rank exactly such commentary above the novels, so each provider is
-asked by the cleaned title, then title + author, then (for "Title: Long Subtitle") the bare head and
-head + author. A wrong score is worse than none: an unsure book shows nothing and is listed under
-"Not found anywhere" on the dashboard. Known limitation: a library title that IS a bundle's title
-("Mistborn" → Open Library's three-book ebundle) cannot be told apart by title alone.
+tails; the author field keeps only authors — entries tagged editor, translator, contributor,
+introduction, narrator, reader and the like are dropped ("Karl Marx, Paul North - editor, Paul
+Reitter - translator" → Karl Marx). Then a hit counts only when its normalised title equals the
+library title (spelling slack allowed on the WHOLE title only: "Fate"/"Fates", "Workweek"/"Work Week",
+a dropped "the"); or equals the part AFTER a ":" subtitle when that part is a book ("The Wheel of
+Time: The Eye of the World"); or equals the part BEFORE it when the part after is a blurb or edition
+note ("A Novel", "Mistborn, Book 1", "Penguin Classics", "International Edition", "Stories"); or is
+the swapped catalogue shape "Series: Title"; or the library title is the hit's own head before a real
+subtitle separator — or, for a title ending in "!"/"?", simply the hit's opening ("You're It!" → "You're
+It! On Hiding, Seeking, and Being Found"); or the two share a head ("Atomic Habits: Tiny Changes…" vs
+"Atomic habits: An Easy & Proven Way…") **and Hardcover says the hit is standalone** — not a
+compilation, in no series — so a series page or a sibling can never score a book. On top of that: one
+of the library's authors must appear among the hit's authors, and for the looser rules (a longer hit,
+a shared head, a loose spelling) the hit's **first-listed** author must be ours ("Blade Runner: A Story
+of the Future" lists its novelist first and Philip K. Dick as the source — not his book); the hit
+needs **at least one rating** (a record with none never scores; the owner chose thin data over no
+data); volume numbers must agree when both sides state one ("Vol. 3"); a hit shorter than the library
+title never matches by prefix; a head or tail under six letters never stands alone ("Dune: House
+Atreides" never inherits "Dune"); a head that is the author's own name is a compilation ("Albert Camus:
+The Plague, The Outsider & More"); and hits that read as commentary, collections, Hardcover-flagged
+compilations or split editions — "Summary and Analysis of … by Andy Weir", "Toni Morrison's Beloved",
+"Study Guide to …", "Box Set", "(3 of 3)", "A / B / C" — are refused. Live Hardcover searches rank
+exactly such commentary above the novels, so each provider is asked by the cleaned title (a bare
+"…: Vol. 5" tail is kept so the right volume comes back), then title + author, then (for "Title: Long
+Subtitle") the bare head and head + author. A wrong score is worse than none: an unsure book shows
+nothing and is listed under "Not found anywhere" on the dashboard. Known limitation: a library title
+that IS a bundle's title ("Mistborn" → Open Library's three-book ebundle) cannot be told apart by
+title alone.
 
 The **"Refresh community book scores"** scheduled task runs daily (and from the dashboard's
 *Refresh scores now* button). It re-reads a matched book weekly, retries an unmatched one daily and a
 failed lookup hourly, so a steady library costs a handful of requests a day — and after a plugin
 update that changes the matching rules, every unmatched or errored book is re-evaluated on the first
-refresh (each verdict records the matcher version that made it). Requests are spaced to
+refresh (each verdict records the matcher version that made it), and a book whose title or author tag
+changed is re-evaluated at once whatever its state — a retitled book may be a different work. Requests are spaced to
 about one per second per provider and a 429 pauses that provider for its `Retry-After` (default
 60 s). Verdicts are cached as JSON in `<data>/cadence-config/book-scores.json` — catalogue data, not
 plugin configuration.

@@ -57,11 +57,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
-        public void Pick_PrefersTheExactTitleOverAPrefixMatch()
+        public void Pick_SameWorkInTwoEditions_TakesTheMostRated_EvenOverTheExactTitle()
         {
             var hits = new[] { Hit("The Martian: Classroom Edition", "Andy Weir", 4.0, 99999), Hit("The Martian", "Andy Weir", 4.4, 10) };
 
-            ScoreMatcher.Pick("The Martian", "Andy Weir", hits)!.Title.Should().Be("The Martian");
+            ScoreMatcher.Pick("The Martian", "Andy Weir", hits)!.Title.Should().Be("The Martian: Classroom Edition", "same work, most readers");
         }
 
         [Fact]
@@ -154,12 +154,47 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
-        public void Pick_NeedsAtLeastFiveRatings()
+        public void Pick_NeedsAtLeastOneRating_ButNoMore()
         {
-            ScoreMatcher.Pick("Beloved", "Toni Morrison", new[] { Hit("Beloved", "Toni Morrison", 4.0, 4) }).Should().BeNull();
-            ScoreMatcher.Pick("Beloved", "Toni Morrison", new[] { Hit("Beloved", "Toni Morrison", 4.0, 5) }).Should().NotBeNull();
-            ScoreMatcher.MinCount.Should().Be(5);
+            ScoreMatcher.Pick("Beloved", "Toni Morrison", new[] { Hit("Beloved", "Toni Morrison", 4.0, 0) }).Should().BeNull("no ratings, no score");
+            ScoreMatcher.Pick("Beloved", "Toni Morrison", new[] { Hit("Beloved", "Toni Morrison", 4.0, 1) }).Should().NotBeNull("one reader is thin but the owner wants it shown");
+            ScoreMatcher.MinCount.Should().Be(1);
         }
+
+        [Fact]
+        public void Pick_LooseWholeTitle_SurvivesPluralsCompoundsAndArticles()
+        {
+            var guns = new ScoreCandidate("Guns, Germs, and Steel: The Fates of Human Societies", new[] { "Jared Diamond" }, 3.91, 1136, "u/guns", "Civilizations Rise and Fall", null, false, true);
+            ScoreMatcher.Pick("Guns, Germs and Steel: The Fate of Human Societies (Unabridged)", "Jared Diamond", new[] { guns })!.Url.Should().Be("u/guns");
+
+            var workWeek = Standalone("The 4-Hour Work Week: Escape the 9-5, Live Anywhere and Join the New Rich", "Timothy Ferriss", 3.59, 681);
+            ScoreMatcher.Pick("The 4-Hour Workweek: Escape 9-5, Live Anywhere, and Join the New Rich (Expanded and Updated)", "Timothy Ferriss", new[] { workWeek })!.Url.Should().Be(workWeek.Url);
+
+            // Loose is for the WHOLE title only: "The Stranger" is not "Strangers" by someone else, and never a different Camus work.
+            ScoreMatcher.Pick("The Stranger", "Albert Camus", new[] { Hit("Strangers", "Someone Else", 4.0, 50) }).Should().BeNull();
+        }
+
+        [Fact]
+        public void Pick_ATitleEndingInABang_IsACompleteHead()
+        {
+            var hit = Hit("You're It! On Hiding, Seeking, and Being Found", "Alan Watts", 4.56, 9);
+            ScoreMatcher.Pick("You're It!", "Alan Watts", new[] { hit })!.Url.Should().Be(hit.Url);
+            ScoreMatcher.Pick("You're It!", "Alan Watts", new[] { Hit("You're It: Crisis, Change, and How to Lead", "Leonard J. Marcus", 4.0, 3) }).Should().BeNull("another author");
+            ScoreMatcher.Pick("You're It", "Alan Watts", new[] { Hit("You're It Now", "Alan Watts", 4.0, 3) }).Should().BeNull("without the bang a continuation is another work");
+        }
+
+        [Fact]
+        public void Pick_LooserRules_NeedTheHitsPrimaryAuthorToBeOurs()
+        {
+            // A novelisation listing the source author second is not the novel.
+            var knockOff = new ScoreCandidate("Blade Runner: A Story of the Future", new[] { "Les Martin", "Philip K. Dick", "Hampton Fancher" }, 2.0, 4, "u/knockoff");
+            ScoreMatcher.Pick("Blade Runner", "Philip K. Dick (Blade Runner)", new[] { knockOff }).Should().BeNull();
+            // …but a whole-title match may list our author anywhere (translators and co-authors come first on some records).
+            ScoreMatcher.Pick("Death's End", "Cixin Liu", new[] { new ScoreCandidate("Death's End", new[] { "Ken Liu", "Cixin Liu" }, 4.3, 1953, "u/de") }).Should().NotBeNull();
+            // Co-author listed first still counts for a longer hit.
+            ScoreMatcher.Pick("I Can't Make This Up", "Neil Strauss - contributor, Kevin Hart", new[] { Hit("I Can't Make This Up: Life Lessons", "Kevin Hart", 4.11, 74) }).Should().NotBeNull();
+        }
+
 
         [Fact]
         public void Pick_MatchesThroughAVolumeTail()
@@ -178,7 +213,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         public void IsDerivative_FlagsCommentaryTitles(string candidate, string libraryKey, string surname, bool expected)
         {
             var surnames = surname.Length == 0 ? System.Array.Empty<string>() : new[] { surname };
-            ScoreMatcher.IsDerivative(libraryKey, surnames, new ScoreCandidate(candidate, System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(expected);
+            HitFilters.IsDerivative(libraryKey, surnames, new ScoreCandidate(candidate, System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(expected);
         }
 
         [Fact]
@@ -227,7 +262,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [InlineData("Mistborn: The Final Empire", "The Final Empire: Mistborn, Book 1", false)]
         public void IsFragment_FlagsSplitEditions(string candidate, string library, bool expected)
         {
-            ScoreMatcher.IsFragment(library, candidate).Should().Be(expected);
+            HitFilters.IsFragment(library, candidate).Should().Be(expected);
         }
 
         [Fact]
@@ -324,6 +359,93 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Gregory Hays/Roger Davis (Narrator)", new[] { davis }).Should().BeNull();
             ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Ray Porter - narrator", new[] { Hit("Meditations", "Ray Porter", 4.1, 40) }).Should().BeNull();
             ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Ray Porter - narrator", new[] { Hit("Meditations", "Marcus Aurelius", 4.17, 1100) }).Should().NotBeNull();
+        }
+
+        /// <summary>Hardcover often holds the same work twice, with and without its subtitle; the score John sees should come from
+        /// the record most readers rated, not from whichever title happens to be the exact one.</summary>
+        [Fact]
+        public void Pick_SameWorkTwice_TakesTheRecordWithMostRatings()
+        {
+            var bare = Hit("I Can't Make This Up", "Kevin Hart", 4.67, 3);
+            var subtitled = Hit("I Can't Make This Up: Life Lessons", "Kevin Hart", 4.11, 74);
+            ScoreMatcher.Pick("I Can't Make This Up", "Kevin Hart", new[] { bare, subtitled })!.Count.Should().Be(74);
+            ScoreMatcher.Pick("I Can't Make This Up", "Kevin Hart", new[] { subtitled, bare })!.Count.Should().Be(74, "order on the page does not matter");
+
+            var longExact = Standalone("The Fourth Turning Is Here: What the Seasons of History Tell Us about How and When This Crisis Will End", "Neil Howe", 4.33, 3);
+            var shortHead = Standalone("The Fourth Turning Is Here", "Neil Howe", 3.90, 10);
+            ScoreMatcher.Pick("The Fourth Turning Is Here: What the Seasons of History Tell Us About How and When This Crisis Will End", "Neil Howe", new[] { longExact, shortHead })!.Count.Should().Be(10);
+
+            // Exactness still decides between DIFFERENT works: "Dune" never takes "Dune: House Atreides" however many ratings it has.
+            var dune = Hit("Dune", "Frank Herbert", 4.3, 9000);
+            var atreides = Hit("Dune: House Atreides", "Brian Herbert", 3.9, 90000);
+            ScoreMatcher.Pick("Dune", "Frank Herbert", new[] { dune, atreides })!.Title.Should().Be("Dune");
+            ScoreMatcher.Pick("Dune", "Frank Herbert", new[] { atreides, dune })!.Title.Should().Be("Dune");
+            // Known limit, by design: a same-author title that is the library title plus a subtitle counts as the same work
+            // ("Beloved: A Novel"); a sequel titled that way ("Beloved: The Return") would be read the same. Catalogues title
+            // sequels on their own, so the shape is rare; the alternative — always preferring the exact title — showed the
+            // 3-reader record over the 74-reader one on the real library.
+        }
+
+        [Fact]
+        public void SameWork_IsTitleOrHeadEquality()
+        {
+            var a = Hit("Beloved", "Toni Morrison");
+            ScoreMatcher.SameWork(a, Hit("Beloved: A Novel", "Toni Morrison")).Should().BeTrue();
+            ScoreMatcher.SameWork(Hit("Beloved: A Novel", "Toni Morrison"), a).Should().BeTrue();
+            ScoreMatcher.SameWork(a, Hit("beloved", "X")).Should().BeTrue();
+            ScoreMatcher.SameWork(a, Hit("Beloved Stranger", "X")).Should().BeFalse();
+        }
+
+        /// <summary>With one rating enough, a study guide wearing the exact title and listing the real author second must not slip in.</summary>
+        [Fact]
+        public void Pick_AThinExactTitleNeedsOurAuthorFirst()
+        {
+            var guide = new ScoreCandidate("Fahrenheit 451", new[] { "SparkNotes", "Ray Bradbury" }, 4.0, 1, "u/guide");
+            ScoreMatcher.Pick("Fahrenheit 451", "Ray Bradbury", new[] { guide }).Should().BeNull("one reader and our author listed second");
+            // The same record with many readers and the same author order would be a real edition.
+            ScoreMatcher.Pick("Fahrenheit 451", "Ray Bradbury", new[] { guide with { Count = 2000 } }).Should().NotBeNull();
+            // A thin record that lists our author first is fine.
+            ScoreMatcher.Pick("Fahrenheit 451", "Ray Bradbury", new[] { new ScoreCandidate("Fahrenheit 451", new[] { "Ray Bradbury" }, 4.0, 1, "u/real") }).Should().NotBeNull();
+            ScoreMatcher.ThinCount.Should().Be(10);
+        }
+
+        [Theory]
+        [InlineData("Fahrenheit 451 (Spark Notes Literature Guide)")]
+        [InlineData("Fahrenheit 451: Literature Guide")]
+        [InlineData("Fahrenheit 451 Trivia")]
+        [InlineData("Fahrenheit 451 (Illustrated Classics)")]
+        public void Pick_RefusesStudyGuidesAndTrivia(string title)
+        {
+            ScoreMatcher.Pick("Fahrenheit 451", "Ray Bradbury", new[] { Hit(title, "Ray Bradbury", 4.0, 500) }).Should().BeNull();
+        }
+
+        /// <summary>Numbered series entries whose titles nest are two books, not one work in two editions.</summary>
+        [Fact]
+        public void Pick_SameWork_RespectsSeriesPositions()
+        {
+            var parent = new ScoreCandidate("Fablehaven", new[] { "Brandon Mull" }, 4.1, 2000, "u/fablehaven", "Fablehaven", 1, false, true);
+            var sequel = new ScoreCandidate("Fablehaven: Rise of the Evening Star", new[] { "Brandon Mull" }, 4.2, 5000, "u/sequel", "Fablehaven", 2, false, true);
+            ScoreMatcher.Pick("Fablehaven", "Brandon Mull", new[] { parent, sequel })!.Url.Should().Be("u/fablehaven");
+            ScoreMatcher.Pick("Fablehaven", "Brandon Mull", new[] { sequel, parent })!.Url.Should().Be("u/fablehaven");
+            ScoreMatcher.SameWork(parent, sequel).Should().BeFalse();
+
+            var twilight = new ScoreCandidate("Twilight", new[] { "Stephenie Meyer" }, 3.6, 9000, "u/twilight", "The Twilight Saga", 1, false, true);
+            var newMoon = new ScoreCandidate("Twilight: New Moon", new[] { "Stephenie Meyer" }, 3.5, 12000, "u/newmoon", "The Twilight Saga", 2, false, true);
+            ScoreMatcher.Pick("Twilight", "Stephenie Meyer", new[] { newMoon, twilight })!.Url.Should().Be("u/twilight");
+
+            // Two editions of the SAME numbered entry still merge to the most-rated record.
+            var edition = new ScoreCandidate("Twilight: Collector's Edition", new[] { "Stephenie Meyer" }, 3.6, 30000, "u/edition", "The Twilight Saga", 1, false, true);
+            ScoreMatcher.Pick("Twilight", "Stephenie Meyer", new[] { twilight, edition })!.Url.Should().Be("u/edition");
+        }
+
+        [Fact]
+        public void Pick_BangHead_AndSameWork_Agree()
+        {
+            var exact = Hit("You're It!", "Alan Watts", 5.0, 1);
+            var subtitled = Hit("You're It! On Hiding, Seeking, and Being Found", "Alan Watts", 4.56, 9);
+            ScoreMatcher.Pick("You're It!", "Alan Watts", new[] { exact, subtitled })!.Count.Should().Be(9);
+            TitleNormalizer.CandidateHead("You're It! On Hiding, Seeking, and Being Found").Should().Be("youre it");
+            TitleNormalizer.CandidateHead("Do Androids Dream of Electric Sheep? and Other Stories").Should().Be("do androids dream of electric sheep");
         }
     }
 }

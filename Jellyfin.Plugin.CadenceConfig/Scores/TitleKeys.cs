@@ -7,5 +7,6 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
     /// <param name="TailDescribes">True when the raw tail reads as a blurb about the head ("A Novel", "An Ana and Din Mystery",
     /// "Foundation, Book 1") rather than as a book inside a series ("The Wheel of Time: The Eye of the World"), so the head alone may
     /// stand for the book.</param>
-    public sealed record TitleKeys(string Full, string Head, string Tail, bool TailDescribes = false);
+    /// <param name="Exclaims">True when the raw library title ends in "!" or "?" — a complete title; a hit that continues past it carries a subtitle.</param>
+    public sealed record TitleKeys(string Full, string Head, string Tail, bool TailDescribes = false, bool Exclaims = false);
 }

@@ -8,11 +8,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
     /// "Gregory Hays/Roger Davis (Narrator)") into names and surnames, dropping roles and notes. Pure.</summary>
     public static class LibraryAuthors
     {
-        private static readonly string[] Roles = { "contributor", "editor", "translator", "introduction", "narrator", "adaptation", "foreword", "afterword", "illustrator", "reader", "performer" };
-
-        /// <summary>Roles that read the book aloud rather than write it: a name carrying one of these is NOT an author
-        /// ("Roger Davis (Narrator)", "Ray Porter - narrator"), so a rated "Meditations" by some other Davis never agrees.</summary>
-        private static readonly string[] Voices = { "narrator", "narrated by", "reader", "read by", "performer", "performed by" };
+        /// <summary>Roles that are not the author of the work. A name carrying one of these — "Paul North - editor",
+        /// "Roger Davis (Narrator)", "Neil Strauss - contributor" — is dropped, so "Karl Marx, Paul North - editor, Paul Reitter -
+        /// translator" reduces to Karl Marx and a rated "Meditations" by some other Davis never agrees.</summary>
+        private static readonly string[] Roles =
+        {
+            "contributor", "editor", "translator", "translated by", "introduction", "narrator", "narrated by", "adaptation", "adapted by", "foreword", "afterword",
+            "illustrator", "illustrated by", "reader", "read by", "performer", "performed by", "compiler", "commentary",
+        };
 
         /// <summary>The comparable surname of an author ("Erich Maria Remarque" → "remarque"; "Ezra Klein, Derek Thompson" → "klein").</summary>
         /// <param name="author">The raw author (the first of a list is used).</param>
@@ -55,7 +58,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             var names = new List<string>();
             foreach (var part in author.Split(',', ';', '&', '/'))
             {
-                if (IsVoice(part))
+                if (HasRole(part))
                 {
                     continue;
                 }
@@ -77,15 +80,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             return names;
         }
 
-        /// <summary>True when the entry's parenthetical or " - role" names a narrator, reader or performer.</summary>
-        private static bool IsVoice(string part)
+        /// <summary>True when the entry's " - role" or parenthetical names a non-author role.</summary>
+        private static bool HasRole(string part)
         {
             var lower = part.ToLowerInvariant();
             var dash = lower.IndexOf(" - ", StringComparison.Ordinal);
-            var role = dash >= 0 ? lower[(dash + 3)..] : string.Empty;
+            var role = dash >= 0 ? lower[(dash + 3)..].Trim() : string.Empty;
             var paren = lower.IndexOf('(', StringComparison.Ordinal);
-            var note = paren >= 0 ? lower[(paren + 1)..] : string.Empty;
-            return Voices.Any(v => role.Trim().StartsWith(v, StringComparison.Ordinal) || note.TrimStart().StartsWith(v, StringComparison.Ordinal));
+            var note = paren >= 0 ? lower[(paren + 1)..].TrimStart() : string.Empty;
+            return Roles.Any(r => role.StartsWith(r, StringComparison.Ordinal) || note.StartsWith(r, StringComparison.Ordinal));
         }
     }
 }

@@ -81,13 +81,43 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
-        public async Task StopsAtTheTitleOnlyPageWhenItMatches()
+        public async Task StopsAtTheTitleOnlyPageWhenItMatchesWell()
         {
             var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = new[] { Hit("Beloved", "Toni Morrison") } };
 
             await Resolve(hardcover);
 
             hardcover.Queries.Should().Equal(string.Empty);
+        }
+
+        [Fact]
+        public async Task AThinMatchKeepsSearching_AndTheBetterRatedRecordOfTheSameWorkWins()
+        {
+            // Page 1 (title only) has the exact title with 3 readers; page 2 (title + author) has the subtitled record with 74.
+            var hardcover = new FakeProvider(ScoreSource.Hardcover)
+            {
+                Hits = new[] { Hit("I Can't Make This Up", "Kevin Hart", 3) },
+                HitsWithAuthor = new[] { Hit("I Can't Make This Up: Life Lessons", "Kevin Hart", 74) },
+            };
+            var resolver = new ScoreResolver(new[] { With(hardcover) }, () => Now);
+
+            var verdict = await resolver.ResolveAsync("a", Parts, "I Can't Make This Up", "Kevin Hart", CancellationToken.None);
+
+            verdict.Count.Should().Be(74);
+            hardcover.Queries.Should().Equal(string.Empty, "Kevin Hart");
+            ScoreMatcher.ThinCount.Should().Be(10);
+        }
+
+        [Fact]
+        public async Task AThinMatchIsStillAMatchWhenNothingBetterTurnsUp()
+        {
+            var hardcover = new FakeProvider(ScoreSource.Hardcover) { Hits = new[] { Hit("Beloved", "Toni Morrison", 2) } };
+
+            var verdict = await Resolve(hardcover);
+
+            verdict.State.Should().Be(MatchState.Matched);
+            verdict.Count.Should().Be(2);
+            hardcover.Queries.Should().Equal(new[] { string.Empty, "Toni Morrison" }, "every query was tried before settling for the thin record");
         }
 
         [Fact]

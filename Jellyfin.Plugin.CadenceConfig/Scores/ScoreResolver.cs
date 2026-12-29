@@ -63,7 +63,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
 
         /// <summary>One provider's best confident hit. Queries, in order: the cleaned title; the cleaned title + author; and when
         /// the title carries a long subtitle ("Guns, Germs and Steel: The Fate of Human Societies"), the bare head, then the head +
-        /// author — catalogues often index only the head. Stops at the first page with a confident match.</summary>
+        /// author — catalogues often index only the head. Hits accumulate across queries; the search stops at the first page that
+        /// yields a match with at least <see cref="ScoreMatcher.ThinCount"/> ratings, otherwise runs every query and picks over them all.</summary>
         private static async Task<ScoreCandidate?> MatchAsync(IScoreProvider provider, ScoreThrottle throttle, string title, string author, CancellationToken cancellationToken)
         {
             var searchTitle = TitleNormalizer.SearchTitle(title, author);
@@ -75,6 +76,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             }
 
             var authors = string.IsNullOrWhiteSpace(author) ? new[] { string.Empty } : new[] { string.Empty, FirstAuthor(author) };
+            var seen = new List<ScoreCandidate>();
+            ScoreCandidate? match = null;
             foreach (var queryTitle in titles)
             {
                 foreach (var queryAuthor in authors)
@@ -82,15 +85,16 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                     cancellationToken.ThrowIfCancellationRequested();
                     await throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
                     var hits = await provider.SearchAsync(queryTitle, queryAuthor, cancellationToken).ConfigureAwait(false);
-                    var match = ScoreMatcher.Pick(title, author, hits);
-                    if (match != null)
+                    seen.AddRange(hits.Where(h => !seen.Any(x => x.Url == h.Url)));
+                    match = ScoreMatcher.Pick(title, author, seen);
+                    if (match != null && match.Count >= ScoreMatcher.ThinCount)
                     {
                         return match;
                     }
                 }
             }
 
-            return null;
+            return match;
         }
 
         private static string FirstAuthor(string author)
