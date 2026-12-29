@@ -13,7 +13,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             var search = BookGrabSearchResult.Ok(new[]
             {
                 new BookGrabBook { Id = "mp3-80", Title = "T", Author = "A", Format = "mp3", Seeders = 80, TorrentLink = "l1", Narrator = " ", Length = string.Empty, Size = null },
-                new BookGrabBook { Id = "m4b-10", Title = "T", Author = "A", Format = "M4B", Seeders = 10, TorrentLink = "l2", Narrator = "Ray Porter", Length = "16 hrs", Size = "450 MiB" },
+                new BookGrabBook { Id = "m4b-10", Title = "T", Author = "A", Format = "M4B", Seeders = 10, DownloadUrl = "l2", Source = "usenet", ReleaseTitle = "T.Unabridged", Narrator = "Ray Porter", Length = "16 hrs", Size = "450 MiB" },
                 new BookGrabBook { Id = "both-50", Title = "T", Author = "A", Format = "mp3 m4b", Seeders = 50, TorrentLink = "l3" },
                 new BookGrabBook { Id = "no-link", Title = "T", Author = "A", Format = "m4b", Seeders = 999, TorrentLink = null },
             });
@@ -67,6 +67,23 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         public void IsM4b(string? format, bool expected)
         {
             BookEditionMapper.IsM4b(format).Should().Be(expected);
+        }
+
+        [Fact]
+        public void CarriesSourceAndReleaseTitle_AndFallsBackToTorrentLink()
+        {
+            var result = BookEditionMapper.Map(BookGrabSearchResult.Ok(new[]
+            {
+                new BookGrabBook { Id = "nzb", Title = "T", Author = "A", Format = "m4b", Seeders = 3, DownloadUrl = "https://prowlarr/dl", Source = "usenet", ReleaseTitle = "T.2024.Unabridged" },
+                new BookGrabBook { Id = "old", Title = "T", Author = "A", Format = "mp3", Seeders = 9, TorrentLink = "https://www.myanonamouse.net/tor/download.php/x" },
+            }));
+
+            result.Editions.Should().HaveCount(2);
+            result.Editions[0].Source.Should().Be("usenet");
+            result.Editions[0].ReleaseTitle.Should().Be("T.2024.Unabridged");
+            result.Editions[0].TorrentLink.Should().Be("https://prowlarr/dl", "the download link rides in the field the shipped client reads");
+            result.Editions[1].Source.Should().Be("mam", "a pre-Usenet listing without a source is MAM");
+            result.Editions[1].ReleaseTitle.Should().BeNull();
         }
     }
 }

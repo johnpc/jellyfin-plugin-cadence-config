@@ -40,5 +40,20 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         /// <summary>Gets or sets the torrent download link.</summary>
         [JsonPropertyName("torrentLink")]
         public string? TorrentLink { get; set; }
+
+        /// <summary>Gets or sets the download link — a MAM torrent link or a Prowlarr NZB link (BookGrab ≥ 2026-12-29).</summary>
+        [JsonPropertyName("downloadUrl")]
+        public string? DownloadUrl { get; set; }
+
+        /// <summary>Gets or sets where the listing came from: <c>mam</c> or <c>usenet</c> (absent on older BookGrab = MAM).</summary>
+        [JsonPropertyName("source")]
+        public string? Source { get; set; }
+
+        /// <summary>Gets or sets the raw Usenet release name, when the listing is from Usenet.</summary>
+        [JsonPropertyName("releaseTitle")]
+        public string? ReleaseTitle { get; set; }
+
+        /// <summary>Gets the link to grab: the new <c>downloadUrl</c>, else the pre-Usenet <c>torrentLink</c>.</summary>
+        public string? Link => string.IsNullOrWhiteSpace(DownloadUrl) ? TorrentLink : DownloadUrl;
     }
 }

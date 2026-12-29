@@ -21,7 +21,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
                 return new BookEditionsResult { Error = BookGrabErrorText.Sentence(search.Error) };
             }
 
-            return new BookEditionsResult { Editions = Sort(search.Books.Where(b => !string.IsNullOrWhiteSpace(b.TorrentLink)).Select(Edition)) };
+            return new BookEditionsResult { Editions = Sort(search.Books.Where(b => !string.IsNullOrWhiteSpace(b.Link)).Select(Edition)) };
         }
 
         /// <summary>m4b editions first, then by seeders descending.</summary>
@@ -49,7 +49,9 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
             Length = string.IsNullOrWhiteSpace(book.Length) ? null : book.Length,
             Size = string.IsNullOrWhiteSpace(book.Size) ? null : book.Size,
             Seeders = book.Seeders,
-            TorrentLink = book.TorrentLink ?? string.Empty,
+            TorrentLink = book.Link ?? string.Empty,
+            Source = GrabSource.Normalize(book.Source, book.Link),
+            ReleaseTitle = string.IsNullOrWhiteSpace(book.ReleaseTitle) ? null : book.ReleaseTitle,
         };
     }
 }

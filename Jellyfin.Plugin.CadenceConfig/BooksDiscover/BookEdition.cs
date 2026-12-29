@@ -29,5 +29,11 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
 
         /// <summary>Gets or sets the torrent link to hand back to <c>POST …/Grab</c>.</summary>
         public string TorrentLink { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets where BookGrab found it: <c>mam</c> (torrent) or <c>usenet</c> (NZB).</summary>
+        public string Source { get; set; } = GrabSource.Mam;
+
+        /// <summary>Gets or sets the raw Usenet release name, or null for a MAM listing.</summary>
+        public string? ReleaseTitle { get; set; }
     }
 }

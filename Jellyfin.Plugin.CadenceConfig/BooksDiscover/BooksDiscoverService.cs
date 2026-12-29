@@ -132,7 +132,13 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
                 return GrabOutcome.NotConfigured();
             }
 
-            var grab = await _bookGrab.GrabAsync(request.TorrentLink, cancellationToken).ConfigureAwait(false);
+            var order = new GrabOrder(
+                request.TorrentLink,
+                GrabSource.Normalize(request.Source, request.TorrentLink),
+                request.Title,
+                request.Author,
+                request.ReleaseTitle);
+            var grab = await _bookGrab.GrabAsync(order, cancellationToken).ConfigureAwait(false);
             if (grab.Status != BookGrabStatus.Ok)
             {
                 return GrabOutcome.Failed(BookGrabErrorText.Failure(grab.Error));

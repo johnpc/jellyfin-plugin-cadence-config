@@ -24,10 +24,10 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         /// <returns>The listings, or the error.</returns>
         Task<BookGrabSearchResult> SearchAsync(string query, CancellationToken cancellationToken);
 
-        /// <summary>Queues a download (<c>POST /api/grab</c>, category audiobook).</summary>
-        /// <param name="torrentLink">The edition's torrent link.</param>
+        /// <summary>Queues a download (<c>POST /api/grab</c>, category audiobook) — a torrent to Transmission or an NZB to SABnzbd.</summary>
+        /// <param name="order">The edition's link, source and the book it is for.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The acknowledgement, or the error.</returns>
-        Task<BookGrabGrabResult> GrabAsync(string torrentLink, CancellationToken cancellationToken);
+        Task<BookGrabGrabResult> GrabAsync(GrabOrder order, CancellationToken cancellationToken);
     }
 }

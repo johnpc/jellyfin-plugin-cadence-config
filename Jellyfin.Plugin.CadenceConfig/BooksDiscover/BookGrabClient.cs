@@ -72,7 +72,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         }
 
         /// <inheritdoc />
-        public async Task<BookGrabGrabResult> GrabAsync(string torrentLink, CancellationToken cancellationToken)
+        public async Task<BookGrabGrabResult> GrabAsync(GrabOrder order, CancellationToken cancellationToken)
         {
             if (!IsConfigured)
             {
@@ -82,7 +82,15 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
             var url = BookGrabUpstream.GrabUrl(_config().BookGrabUrl);
             using var request = new HttpRequestMessage(HttpMethod.Post, url)
             {
-                Content = JsonContent.Create(new { torrentUrl = torrentLink, category = "audiobook" }),
+                Content = JsonContent.Create(new
+                {
+                    downloadUrl = order.DownloadUrl,
+                    source = order.Source,
+                    category = "audiobook",
+                    title = order.Title,
+                    author = order.Author,
+                    releaseTitle = order.ReleaseTitle,
+                }),
             };
             var (body, error) = await SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (error != null)
