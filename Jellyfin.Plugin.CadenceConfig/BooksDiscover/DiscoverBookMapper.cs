@@ -44,6 +44,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
             card.Rating = book.Rating;
             card.RatingsCount = book.RatingsCount;
             card.HasAudiobook = book.HasAudiobook;
+            card.AudioSeconds = book.AudioSeconds;
             card.Genres = book.Genres;
             card.Url = book.Url;
             card.Availability = BookAvailabilityRule.Resolve(itemId, grabs.Contains(book.Title, book.Author));
