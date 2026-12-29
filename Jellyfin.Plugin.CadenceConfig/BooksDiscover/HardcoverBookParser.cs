@@ -107,6 +107,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
                     ? fromEdition
                     : null;
             book.Genres = Genres(b);
+            book.Languages = Languages(b);
             return book;
         }
 
