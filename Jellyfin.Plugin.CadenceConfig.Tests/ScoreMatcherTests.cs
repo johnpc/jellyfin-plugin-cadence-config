@@ -57,11 +57,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
-        public void Pick_PrefersTheExactTitleOverAPrefixMatch()
+        public void Pick_SameWorkInTwoEditions_TakesTheMostRated_EvenOverTheExactTitle()
         {
             var hits = new[] { Hit("The Martian: Classroom Edition", "Andy Weir", 4.0, 99999), Hit("The Martian", "Andy Weir", 4.4, 10) };
 
-            ScoreMatcher.Pick("The Martian", "Andy Weir", hits)!.Title.Should().Be("The Martian");
+            ScoreMatcher.Pick("The Martian", "Andy Weir", hits)!.Title.Should().Be("The Martian: Classroom Edition", "same work, most readers");
         }
 
         [Fact]
@@ -359,6 +359,41 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Gregory Hays/Roger Davis (Narrator)", new[] { davis }).Should().BeNull();
             ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Ray Porter - narrator", new[] { Hit("Meditations", "Ray Porter", 4.1, 40) }).Should().BeNull();
             ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Ray Porter - narrator", new[] { Hit("Meditations", "Marcus Aurelius", 4.17, 1100) }).Should().NotBeNull();
+        }
+
+        /// <summary>Hardcover often holds the same work twice, with and without its subtitle; the score John sees should come from
+        /// the record most readers rated, not from whichever title happens to be the exact one.</summary>
+        [Fact]
+        public void Pick_SameWorkTwice_TakesTheRecordWithMostRatings()
+        {
+            var bare = Hit("I Can't Make This Up", "Kevin Hart", 4.67, 3);
+            var subtitled = Hit("I Can't Make This Up: Life Lessons", "Kevin Hart", 4.11, 74);
+            ScoreMatcher.Pick("I Can't Make This Up", "Kevin Hart", new[] { bare, subtitled })!.Count.Should().Be(74);
+            ScoreMatcher.Pick("I Can't Make This Up", "Kevin Hart", new[] { subtitled, bare })!.Count.Should().Be(74, "order on the page does not matter");
+
+            var longExact = Standalone("The Fourth Turning Is Here: What the Seasons of History Tell Us about How and When This Crisis Will End", "Neil Howe", 4.33, 3);
+            var shortHead = Standalone("The Fourth Turning Is Here", "Neil Howe", 3.90, 10);
+            ScoreMatcher.Pick("The Fourth Turning Is Here: What the Seasons of History Tell Us About How and When This Crisis Will End", "Neil Howe", new[] { longExact, shortHead })!.Count.Should().Be(10);
+
+            // Exactness still decides between DIFFERENT works: "Dune" never takes "Dune: House Atreides" however many ratings it has.
+            var dune = Hit("Dune", "Frank Herbert", 4.3, 9000);
+            var atreides = Hit("Dune: House Atreides", "Brian Herbert", 3.9, 90000);
+            ScoreMatcher.Pick("Dune", "Frank Herbert", new[] { dune, atreides })!.Title.Should().Be("Dune");
+            ScoreMatcher.Pick("Dune", "Frank Herbert", new[] { atreides, dune })!.Title.Should().Be("Dune");
+            // Known limit, by design: a same-author title that is the library title plus a subtitle counts as the same work
+            // ("Beloved: A Novel"); a sequel titled that way ("Beloved: The Return") would be read the same. Catalogues title
+            // sequels on their own, so the shape is rare; the alternative — always preferring the exact title — showed the
+            // 3-reader record over the 74-reader one on the real library.
+        }
+
+        [Fact]
+        public void SameWork_IsTitleOrHeadEquality()
+        {
+            var a = Hit("Beloved", "Toni Morrison");
+            ScoreMatcher.SameWork(a, Hit("Beloved: A Novel", "Toni Morrison")).Should().BeTrue();
+            ScoreMatcher.SameWork(Hit("Beloved: A Novel", "Toni Morrison"), a).Should().BeTrue();
+            ScoreMatcher.SameWork(a, Hit("beloved", "X")).Should().BeTrue();
+            ScoreMatcher.SameWork(a, Hit("Beloved Stranger", "X")).Should().BeFalse();
         }
     }
 }

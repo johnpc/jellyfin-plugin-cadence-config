@@ -18,7 +18,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
     /// Kristin Hannah"; for the looser rules the hit's first-listed author must be ours), the hit needs at least
     /// <see cref="MinCount"/> rating, volume numbers must agree when both
     /// state one, and hits that read as commentary, collections, compilations or split editions are refused.
-    /// Among matches the highest title score wins, then the one with the most ratings.
+    /// The highest title score decides which WORK matches; among the catalogue's records of that same work (one title
+    /// is the other's head, a subtitle-only difference) the record with the most ratings carries the score.
     /// </summary>
     public static class ScoreMatcher
     {
@@ -58,26 +59,47 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
 
             var libraryTitle = TitleNormalizer.LibraryTitle(title, author);
             var libraryVolume = VolumeNumbers.Of(libraryTitle);
-            ScoreCandidate? best = null;
-            var bestScore = 0.0;
+            var acceptable = new List<(ScoreCandidate Candidate, double Score)>();
             foreach (var candidate in candidates)
             {
                 var score = TitleScore(keys, candidate);
                 var agrees = surnames.Count == 0 ? AuthorlessAgrees(keys, candidate, ref score) : AuthorAgrees(surnames, candidate, score);
-                if (score < Prefix || !Rated(candidate) || !agrees || HitFilters.IsDerivative(keys.Full, surnames, candidate)
-                    || HitFilters.IsFragment(libraryTitle, candidate.Title) || HitFilters.VolumesDisagree(libraryVolume, candidate.Title))
+                if (score >= Prefix && Rated(candidate) && agrees && !HitFilters.IsDerivative(keys.Full, surnames, candidate)
+                    && !HitFilters.IsFragment(libraryTitle, candidate.Title) && !HitFilters.VolumesDisagree(libraryVolume, candidate.Title))
                 {
-                    continue;
-                }
-
-                if (best == null || score > bestScore || (score == bestScore && candidate.Count > best.Count))
-                {
-                    best = candidate;
-                    bestScore = score;
+                    acceptable.Add((candidate, score));
                 }
             }
 
-            return best;
+            if (acceptable.Count == 0)
+            {
+                return null;
+            }
+
+            // The best title fit decides WHICH work; among records of that same work (one title is the other's head —
+            // "I Can't Make This Up" / "I Can't Make This Up: Life Lessons") the one most readers rated carries the score.
+            var best = acceptable.OrderByDescending(a => a.Score).ThenByDescending(a => a.Candidate.Count).First().Candidate;
+            return acceptable.Where(a => SameWork(best, a.Candidate)).OrderByDescending(a => a.Candidate.Count).First().Candidate;
+        }
+
+        /// <summary>True when two hits are the same work under two titles: equal normalised titles, or one title is the other's head
+        /// before a subtitle separator. Different works that merely share a head ("Dune" / "Dune: House Atreides") never both
+        /// reach this point — the shorter head is not substantial, or the author differs.</summary>
+        /// <param name="a">One hit.</param>
+        /// <param name="b">Another hit.</param>
+        /// <returns>True when they are the same work.</returns>
+        public static bool SameWork(ScoreCandidate a, ScoreCandidate b)
+        {
+            var na = TitleNormalizer.Normalize(a.Title);
+            var nb = TitleNormalizer.Normalize(b.Title);
+            if (na == nb)
+            {
+                return true;
+            }
+
+            var headA = TitleNormalizer.CandidateHead(a.Title);
+            var headB = TitleNormalizer.CandidateHead(b.Title);
+            return (headA.Length > 0 && headA == nb) || (headB.Length > 0 && headB == na);
         }
 
         /// <summary>How well a hit fits the library title: 1 whole-title match, 0.9 the tail (a book inside "Series: Book"), 0.85 the head

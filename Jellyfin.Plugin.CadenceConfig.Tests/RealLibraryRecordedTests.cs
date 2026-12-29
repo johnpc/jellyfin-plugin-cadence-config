@@ -7,8 +7,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
     /// <summary>
     /// Every title the first real-library refresh (219 books, 2026-12-28) left unmatched, with the Hardcover pages the resolver
     /// actually fetched for it (recorded live with a read:catalog token, de-duplicated by URL; re-recorded for matcher version 4).
-    /// Each case pins the verdict the matcher reaches on those pages: a confident, verified match, or an honest null (no rated hit
-    /// of the right book, a compilation, numbered volumes only, a derivative-only page).
+    /// Each case pins the verdict the matcher reaches on those pages: a confident, verified match (the most-rated record of the
+    /// work), or an honest null (no rated hit of the right book, a compilation, numbered volumes only, a derivative-only page).
     /// </summary>
     public class RealLibraryRecordedTests
     {
@@ -43,8 +43,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("I Can't Make This Up: Life Lessons", new[] { "Neil Strauss - contributor, Kevin Hart" }, 0.0, 0, "https://hardcover.app/books/i-cant-make-this-up-life-lessons-a4f49dbe-3fd5-4339-ac82-979d4241dcd2", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("I Can't Make This Up", "Neil Strauss - contributor, Kevin Hart", hits);
-            pick!.Url.Should().Be("https://hardcover.app/books/i-cant-make-this-up-2017");
-            pick.Count.Should().Be(3);
+            pick!.Url.Should().Be("https://hardcover.app/books/i-cant-make-this-up-life-lessons");
+            pick.Count.Should().Be(74);
         }
 
         [Fact]
@@ -163,6 +163,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("You're It: Crisis, Change, and How to Lead When It Matters Most", new[] { "Leonard J. Marcus", "Eric McNulty", "Joseph M. Henderson", "Barry C. Dorn" }, 0.0, 0, "https://hardcover.app/books/youre-it", null, null, false, true),
                 new("Tag You're It", new[] { "Torah Kay" }, 4.0, 1, "https://hardcover.app/books/tag-youre-it-2025", null, null, false, true),
                 new("Jinx, You're It", new[] { "Cynthia Eden" }, 0.0, 0, "https://hardcover.app/books/jinx-youre-it", "Trouble for Hire", 3.0, false, true),
+                new("You're It!: On Hiding, Seeking, and Being Found", new[] { "Alan Watts" }, 4.0, 1, "https://hardcover.app/books/youre-it-on-hiding-seeking-and-being-found-2009", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("You're It!", "Alan Watts", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/youre-it-on-hiding-seeking-and-being-found");
@@ -363,7 +364,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("Meditations", new[] { "Marcus Aurelius", "Martin Hammond", "Albert Wittstock", "عادل مصطفى", "Simone Mooij-Valk", "Diskin Clay" }, 4.168181818181818, 1100, "https://hardcover.app/books/meditations", null, null, false, true),
+                new("Meditations", new[] { "Marcus Aurelius", "Martin Hammond", "Albert Wittstock", "عادل مصطفى", "Simone Mooij-Valk", "Diskin Clay" }, 4.168937329700272, 1101, "https://hardcover.app/books/meditations", null, null, false, true),
                 new("第一哲学沉思集", new[] { "René Descartes" }, 3.796610169491526, 59, "https://hardcover.app/books/with-selections-from-the-objections-and-replies-1641", "Cambridge Philosophical Texts in Context", null, false, true),
                 new("Meditations: The Annotated Edition", new[] { "Marcus Aurelius", "Robin Waterfield" }, 3.944444444444444, 9, "https://hardcover.app/books/meditations-the-annotated-edition", null, null, false, true),
                 new("Meditations", new[] { "René Descartes" }, 3.5, 2, "https://hardcover.app/books/meditations-1641", null, null, false, true),
@@ -371,7 +372,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             };
             var pick = ScoreMatcher.Pick("Meditations - A New Translation", "Marcus Aurelius, Gregory Hays/Roger Davis (Narrator)", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/meditations");
-            pick.Count.Should().Be(1100);
+            pick.Count.Should().Be(1101);
         }
 
         [Fact]
@@ -473,10 +474,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             var hits = new ScoreCandidate[]
             {
                 new("The Fourth Turning Is Here: What the Seasons of History Tell Us about How and When This Crisis Will End", new[] { "Neil Howe" }, 4.333333333333333, 3, "https://hardcover.app/books/the-fourth-turning-is-here-what-the-seasons-of-history-tell-us-about-how-and-when-this-crisis-will-end", null, null, false, true),
+                new("The Fourth Turning Is Here:", new[] { "Neil Howe", "Neil Howe" }, 3.9, 10, "https://hardcover.app/books/the-fourth-turning-is-here", null, null, false, true),
+                new("SUMMARY: The Fourth Turning Is Here", System.Array.Empty<string>(), 0.0, 0, "https://hardcover.app/books/summary-the-fourth-turning-is-here", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("The Fourth Turning Is Here: What the Seasons of History Tell Us About How and When This Crisis Will End", "Neil Howe", hits);
-            pick!.Url.Should().Be("https://hardcover.app/books/the-fourth-turning-is-here-what-the-seasons-of-history-tell-us-about-how-and-when-this-crisis-will-end");
-            pick.Count.Should().Be(3);
+            pick!.Url.Should().Be("https://hardcover.app/books/the-fourth-turning-is-here");
+            pick.Count.Should().Be(10);
         }
 
         [Fact]
@@ -584,6 +587,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             {
                 new("Unleash the Power Within : Personal Coaching from Anthony Robbins That Will Transform Your Life!", new[] { "Anthony Robbins" }, 0.0, 0, "https://hardcover.app/books/unleash-the-power-within-personal-coaching-from-anthony-robbins-that-will-transform-your-life", null, null, false, true),
                 new("Unleash the Power Within: Personal Coaching from Anthony Robbins That Will Transform Your Life!", new[] { "Anthony Robbins" }, 4.0, 1, "https://hardcover.app/books/unleash-the-power-within-personal-coaching-from-anthony-robbins-that-will-transform-your-life-2012", null, null, false, true),
+                new("Unleash the Power within", new[] { "Anthony Robbins" }, 0.0, 0, "https://hardcover.app/books/unleash-the-power-within-57013364-988a-48c0-b60d-41f4187d0e9f", null, null, false, true),
+                new("Unleash the Power Within: Personal Coaching to Transform Your Life!", new[] { "Tony Robbins" }, 3.333333333333333, 3, "https://hardcover.app/books/unleash-the-power-within", null, null, false, true),
+                new("HEALING THE SHADOW - UNLEASH THE POWER WITHIN: Turn Your Biggest Fear into Your Greatest Opportunity", new[] { "K. G. Stiles" }, 0.0, 0, "https://hardcover.app/books/healing-the-shadow-unleash-the-power-within", null, null, false, true),
             };
             var pick = ScoreMatcher.Pick("Unleash the Power Within: Personal Coaching from Anthony Robbins that Will Transform Your Life!", "Tony Robbins", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/unleash-the-power-within-personal-coaching-from-anthony-robbins-that-will-transform-your-life-2012");
@@ -611,7 +617,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("1984", new[] { "George Orwell", "Peter Hobley Davison", "Shepard Fairey" }, 4.254077233105258, 10669, "https://hardcover.app/books/1984", null, null, false, true),
+                new("1984", new[] { "George Orwell", "Peter Hobley Davison", "Shepard Fairey" }, 4.254076468934495, 10671, "https://hardcover.app/books/1984", null, null, false, true),
                 new("1984 / Animal Farm", new[] { "George Orwell" }, 4.236301369863014, 584, "https://hardcover.app/books/1984-animal-farm-1945", null, null, true, true),
                 new("Nineteen Eighty-Four: The Graphic Novel", new[] { "Fido Nesti", "George Orwell" }, 4.321428571428571, 42, "https://hardcover.app/books/nineteen-eighty-four-the-graphic-novel-2020", null, null, false, true),
                 new("1984 (Xavier Coste Graphic Novel)", new[] { "Xavier  Coste", "Xavier  Coste", "George Orwell" }, 3.7, 10, "https://hardcover.app/books/1984-xavier-coste-graphic-novel", null, null, false, true),
@@ -619,7 +625,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             };
             var pick = ScoreMatcher.Pick("George Orwell’s 1984", "George Orwell, Joe White - adaptation", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/1984");
-            pick.Count.Should().Be(10669);
+            pick.Count.Should().Be(10671);
         }
     }
 }
