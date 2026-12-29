@@ -41,7 +41,8 @@ client — web and native — already signs in to Jellyfin, so it just asks the 
   Lidarr, **injecting the Lidarr API key server-side**. The write-capable key is configured in the
   dashboard and never reaches a client. Restricted to a curated allowlist
   (`search` / `qualityprofile` / `metadataprofile` / `rootfolder` / `queue` / `artist` / `album`,
-  GET+POST only) so delete/command/config endpoints stay unreachable.
+  GET+POST; plus `command` for POST only, so Discover can ask Lidarr to search for an album of an
+  artist it already tracks) — delete/config endpoints and the command log stay unreachable.
 
 ## Configuration
 
@@ -107,7 +108,8 @@ The key stays on your Jellyfin server, where it signs short-lived tokens. Apple'
   (`LidarrProxy`) indicating the proxy is available; the key is attached to outbound requests inside
   the Jellyfin server process only.
 - The Lidarr proxy is **allowlisted** — only the read/add paths the request feature needs are
-  reachable; DELETE/PUT and non-allowlisted resources (`command`, `config`, `system`, …) are refused.
+  reachable; DELETE/PUT and non-allowlisted resources (`config`, `system`, …) are refused, and
+  `command` accepts POST only (queue a search), never GET (read the command log).
 - The **Apple Music private key is never sent to a client** either; clients only see the
   `AppleMusicImport` boolean.
 - Both endpoints require an authenticated Jellyfin user (`[Authorize]`).
@@ -152,6 +154,36 @@ ordered by) and the chapter label when the client knew it.
 | `POST /Cadence/Books/{itemId}/Bookmarks` | Body `{ PartId, PositionSeconds, GlobalSeconds, Chapter?, Note? }` → 201 + the stored record. 400 for a malformed id, a negative position, a chapter over 200 characters or a note over 2000 |
 | `PATCH /Cadence/Books/{itemId}/Bookmarks/{id}` | Body `{ Note }` (blank clears it) → the record as now stored. 404 when it isn't the caller's bookmark in that book |
 | `DELETE /Cadence/Books/{itemId}/Bookmarks/{id}` | Removes it → 204, also when already gone. 400 for a malformed id |
+
+## Discover: what to add to Cadence, from Deezer
+
+The Cadence client's **Discover** tab is served by `/Cadence/Discover/*`. Vocabulary, used exactly
+this way in every response and in the client: **Cadence** is the server's catalog (something is
+"on Cadence" or "not on Cadence yet"); **Your Library** is the user's own playlists, liked songs
+and followed artists; **Deezer** is always named as the source. Every item carries one
+`Availability` the server computed — `OnCadence` (Jellyfin has the MusicArtist / a MusicAlbum of
+that title by that artist), `BeingAdded` (not on Cadence, but Lidarr already tracks the artist —
+only ever reported when Lidarr is configured), or `NotOnCadence`. Name matching is case- and
+diacritics-insensitive. Deezer's public API needs no key; when Deezer fails, the affected section
+is empty (never a 5xx). All endpoints are `[Authorize]` and caller-scoped from the token.
+
+| Endpoint | What it does |
+|----------|--------------|
+| `GET /Cadence/Discover/Playlists?q=` | `{ Items: [{ DeezerId, Title, Picture, TrackCount, Creator, Following, JellyfinPlaylistId }] }` — no `q`: Deezer's `chart/0/playlists` + `editorial/0/charts` shelf (distinct by id); with `q`: `search/playlist` (25). `Following` = the caller already imported it |
+| `GET /Cadence/Discover/Playlists/{deezerId}/Coverage` | `{ DeezerId, Total, OnCadence, MissingArtists[≤50], Tracks[≤100]: [{ Title, Artist, Album, Availability, ItemId }] }` — the playlist's tracks matched against the library index (cached process-wide 5 min) |
+| `GET /Cadence/Discover/Trending` | `{ Artists: [{ DeezerId, Name, Picture, Availability, JellyfinArtistId }], Albums: [{ DeezerId, Title, Artist, Cover, ReleaseDate, Availability, JellyfinAlbumId, JellyfinArtistId }] }` from `chart/0/artists` + `chart/0/albums` (20 each) |
+| `GET /Cadence/Discover/NewReleases` | `{ Albums: DiscoverAlbum[], FollowedArtists }` — the caller's favorite MusicArtists (≤40, alphabetical) looked up on Deezer, releases (album/ep/single) of the last 90 days, newest first; cached per caller 6 h |
+| `GET /Cadence/Config` | …plus `Discover: true` (always; the client gates Follow on `DeezerImport` and Add to Cadence on `LidarrProxy`) |
+
+Following a playlist is the existing `POST /Cadence/Deezer/Import`; adding an artist is the Lidarr
+proxy's `search` → `POST artist`; asking Lidarr to look for an album of an artist it already
+tracks is the new `POST /Cadence/Lidarr/command` (`ArtistSearch` / `MissingAlbumSearch`).
+
+The decisions are pure and tested — `NameKey`, `CatalogSnapshot`, `LidarrArtistIndex`,
+`AvailabilityRule`, `DiscoverDecorator`, `DiscoverPlaylistMapper`, `PlaylistCoverageBuilder`,
+`ReleaseWindow`, `FavoriteArtistPicker`, `SnapshotCache`, `CallerCache`, `DiscoverService` — over
+the tested HTTP clients `DeezerCatalogClient` and `LidarrArtistClient`; `JellyfinDiscoverLibrary`
+and `DiscoverController` are thin plumbing.
 
 ## Storyteller: Whispersync position sync + read-along
 

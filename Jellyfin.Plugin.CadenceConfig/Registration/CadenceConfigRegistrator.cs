@@ -5,7 +5,9 @@ using Jellyfin.Plugin.CadenceConfig.AppleMusic;
 using Jellyfin.Plugin.CadenceConfig.Bookmarks;
 using Jellyfin.Plugin.CadenceConfig.Covers;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
+using Jellyfin.Plugin.CadenceConfig.Discover;
 using Jellyfin.Plugin.CadenceConfig.Grab;
+using Jellyfin.Plugin.CadenceConfig.Lidarr;
 using Jellyfin.Plugin.CadenceConfig.Ratings;
 using Jellyfin.Plugin.CadenceConfig.Scores;
 using Jellyfin.Plugin.CadenceConfig.Storyteller;
@@ -47,6 +49,19 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
 
             // Shared by the import controller (one-shot) and the sync scheduled task (recurring).
             serviceCollection.AddSingleton<DeezerImportService>();
+
+            // Discover: Deezer's public catalog + Lidarr's tracked artists, decorated against what Cadence has.
+            serviceCollection.AddSingleton<IDeezerCatalog, DeezerCatalogClient>();
+            serviceCollection.AddSingleton<ILidarrArtists>(sp => new LidarrArtistClient(
+                sp.GetRequiredService<IHttpClientFactory>(),
+                Plugin.GetConfiguration,
+                sp.GetRequiredService<ILogger<LidarrArtistClient>>()));
+            serviceCollection.AddSingleton<IDiscoverLibrary, JellyfinDiscoverLibrary>();
+            serviceCollection.AddSingleton(sp => new DiscoverService(
+                sp.GetRequiredService<IDeezerCatalog>(),
+                sp.GetRequiredService<ILidarrArtists>(),
+                sp.GetRequiredService<IDiscoverLibrary>(),
+                () => DateTimeOffset.UtcNow));
 
             // Generates mosaic/name covers for art-less playlists (PlaylistCoverTask runs it).
             serviceCollection.AddSingleton<PlaylistCoverService>();

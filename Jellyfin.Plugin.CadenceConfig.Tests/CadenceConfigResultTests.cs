@@ -192,5 +192,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             result.BookBookmarks.Should().BeTrue();
             JsonSerializer.Serialize(result).Should().Contain("\"BookBookmarks\":true");
         }
+
+        [Fact]
+        public void Discover_IsAlwaysAdvertised_NoConfigNeeded()
+        {
+            // Discover reads Deezer's public catalog (no key); Follow/Add are gated by their own flags.
+            var result = CadenceConfigResult.FromConfiguration(new PluginConfiguration());
+
+            result.Discover.Should().BeTrue();
+            JsonSerializer.Serialize(result).Should().Contain("\"Discover\":true");
+        }
     }
 }

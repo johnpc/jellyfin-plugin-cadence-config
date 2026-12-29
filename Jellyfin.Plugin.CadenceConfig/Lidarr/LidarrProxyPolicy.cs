@@ -9,7 +9,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Lidarr
     /// library manager, so the proxy exposes ONLY the read/add paths the "request music" feature
     /// needs and nothing that could delete the library or change config. This mirrors the former
     /// nginx allowlist (search / profiles / rootfolder / queue / artist / album) so the client is
-    /// unchanged. Pure + static so it is fully unit-testable.
+    /// unchanged, plus <c>command</c> for POST only — Discover asks Lidarr to search for an album of
+    /// an artist it already tracks (<c>ArtistSearch</c> / <c>MissingAlbumSearch</c>); listing
+    /// commands (GET) stays refused. Pure + static so it is fully unit-testable.
     /// </summary>
     public static class LidarrProxyPolicy
     {
@@ -25,6 +27,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Lidarr
             "queue",
             "artist",
             "album",
+        };
+
+        /// <summary>
+        /// Resources reachable by POST only: queueing a Lidarr command (search for an artist's albums)
+        /// is part of "add to Cadence", but reading the command log is not.
+        /// </summary>
+        private static readonly HashSet<string> PostOnlyResources = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "command",
         };
 
         /// <summary>
@@ -62,7 +73,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Lidarr
                 return false;
             }
 
-            return AllowedResources.Contains(FirstSegment(subPath));
+            var resource = FirstSegment(subPath);
+            if (AllowedResources.Contains(resource))
+            {
+                return true;
+            }
+
+            return PostOnlyResources.Contains(resource) && string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

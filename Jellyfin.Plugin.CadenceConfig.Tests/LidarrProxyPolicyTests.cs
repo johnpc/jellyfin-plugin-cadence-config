@@ -16,6 +16,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [InlineData("artist", "POST")]
         [InlineData("album", "POST")]
         [InlineData("artist/123", "GET")]
+        [InlineData("command", "POST")]
+        [InlineData("Command", "post")]
         public void IsAllowed_TrueForAllowlistedResourceAndMethod(string subPath, string method)
         {
             LidarrProxyPolicy.IsAllowed(subPath, method).Should().BeTrue();
@@ -24,7 +26,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [Theory]
         [InlineData("artist", "DELETE")]
         [InlineData("artist", "PUT")]
-        [InlineData("command", "POST")]
+        [InlineData("command", "GET")]
+        [InlineData("command", "DELETE")]
+        [InlineData("command", "PUT")]
+        [InlineData("command/1", "GET")]
         [InlineData("config", "GET")]
         [InlineData("system/shutdown", "POST")]
         [InlineData("rootfolder", "DELETE")]
