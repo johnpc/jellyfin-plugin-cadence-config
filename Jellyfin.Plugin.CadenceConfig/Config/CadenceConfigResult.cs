@@ -99,6 +99,13 @@ namespace Jellyfin.Plugin.CadenceConfig.Config
         public bool BookBookmarks => true;
 
         /// <summary>
+        /// Gets a value indicating whether the Discover endpoints (<c>/Cadence/Discover/*</c>) are
+        /// available. ALWAYS true: they read Deezer's public catalog, which needs no key. The client
+        /// still gates Follow on <see cref="DeezerImport"/> and Add to Cadence on <see cref="LidarrProxy"/>.
+        /// </summary>
+        public bool Discover => true;
+
+        /// <summary>
         /// Builds the client-facing config from the plugin configuration, deliberately omitting every
         /// API key and only surfacing a boolean for whether the Lidarr proxy is usable.
         /// </summary>

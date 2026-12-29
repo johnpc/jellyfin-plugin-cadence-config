@@ -132,5 +132,18 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             result.FoundItemIds.Should().BeEmpty();
             result.MissingArtists.Should().BeEmpty();
         }
+
+        [Fact]
+        public void Resolve_FindsOneTrack_ExactKeyFirst_NullWhenMissingOrUnusable()
+        {
+            var library = new Dictionary<TrackKey, string>
+            {
+                [new TrackKey("Daft Punk", "Aerodynamic")] = "id-aero",
+            };
+
+            DeezerMatcher.Resolve(new DeezerTrack { Title = "Aerodynamic (Remastered)", Artist = new DeezerArtist { Name = "Daft Punk" } }, library).Should().Be("id-aero");
+            DeezerMatcher.Resolve(new DeezerTrack { Title = "Halo", Artist = new DeezerArtist { Name = "Beyoncé" } }, library).Should().BeNull();
+            DeezerMatcher.Resolve(new DeezerTrack { Title = null, Artist = null }, library).Should().BeNull();
+        }
     }
 }

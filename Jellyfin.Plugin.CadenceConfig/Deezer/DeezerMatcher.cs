@@ -56,6 +56,19 @@ namespace Jellyfin.Plugin.CadenceConfig.Deezer
             return new DeezerMatchResult(foundIds, missingArtists, missingTracks);
         }
 
+        /// <summary>
+        /// The library item a single Deezer track resolves to under its candidate keys, or null when
+        /// the library lacks it (or the track has no usable artist/title).
+        /// </summary>
+        /// <param name="track">The Deezer track.</param>
+        /// <param name="libraryByKey">Map of the library's TrackKey → Jellyfin item id.</param>
+        /// <returns>The item id, or null.</returns>
+        public static string? Resolve(DeezerTrack track, IReadOnlyDictionary<TrackKey, string> libraryByKey)
+        {
+            var candidates = TrackKeyCandidates.ForDeezerTrack(track);
+            return candidates.Count > 0 && TryResolve(candidates, libraryByKey, out var id) ? id : null;
+        }
+
         private static bool TryResolve(
             IReadOnlyList<TrackKey> candidates,
             IReadOnlyDictionary<TrackKey, string> libraryByKey,
