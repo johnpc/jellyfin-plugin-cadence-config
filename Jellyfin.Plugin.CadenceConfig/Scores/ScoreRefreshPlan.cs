@@ -19,7 +19,25 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         /// <summary>How long before a book whose lookup errored is tried again.</summary>
         public static readonly TimeSpan ErrorTtl = TimeSpan.FromHours(1);
 
-        /// <summary>Whether the stored verdict is stale enough to redo.</summary>
+        /// <summary>Whether the stored verdict is stale enough to redo — or was made from a different title/author than the book
+        /// carries now (the owner fixed its tags: a retitled book may be a different work, so even a match is redone).</summary>
+        /// <param name="existing">The stored verdict, or null when the book was never looked up.</param>
+        /// <param name="now">The current time.</param>
+        /// <param name="currentTitle">The book's title in the library right now.</param>
+        /// <param name="currentAuthor">The book's author field right now, or empty.</param>
+        /// <returns>True to query the providers again.</returns>
+        public static bool ShouldRefresh(BookScore? existing, DateTimeOffset now, string currentTitle, string currentAuthor)
+        {
+            if (existing != null && (TitleNormalizer.Normalize(existing.Title) != TitleNormalizer.Normalize(currentTitle)
+                || TitleNormalizer.Normalize(existing.Author) != TitleNormalizer.Normalize(currentAuthor)))
+            {
+                return true;
+            }
+
+            return ShouldRefresh(existing, now);
+        }
+
+        /// <summary>Whether the stored verdict is stale enough to redo, by age and matcher version alone.</summary>
         /// <param name="existing">The stored verdict, or null when the book was never looked up.</param>
         /// <param name="now">The current time.</param>
         /// <returns>True to query the providers again.</returns>

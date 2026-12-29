@@ -154,12 +154,47 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
-        public void Pick_NeedsAtLeastFiveRatings()
+        public void Pick_NeedsAtLeastOneRating_ButNoMore()
         {
-            ScoreMatcher.Pick("Beloved", "Toni Morrison", new[] { Hit("Beloved", "Toni Morrison", 4.0, 4) }).Should().BeNull();
-            ScoreMatcher.Pick("Beloved", "Toni Morrison", new[] { Hit("Beloved", "Toni Morrison", 4.0, 5) }).Should().NotBeNull();
-            ScoreMatcher.MinCount.Should().Be(5);
+            ScoreMatcher.Pick("Beloved", "Toni Morrison", new[] { Hit("Beloved", "Toni Morrison", 4.0, 0) }).Should().BeNull("no ratings, no score");
+            ScoreMatcher.Pick("Beloved", "Toni Morrison", new[] { Hit("Beloved", "Toni Morrison", 4.0, 1) }).Should().NotBeNull("one reader is thin but the owner wants it shown");
+            ScoreMatcher.MinCount.Should().Be(1);
         }
+
+        [Fact]
+        public void Pick_LooseWholeTitle_SurvivesPluralsCompoundsAndArticles()
+        {
+            var guns = new ScoreCandidate("Guns, Germs, and Steel: The Fates of Human Societies", new[] { "Jared Diamond" }, 3.91, 1136, "u/guns", "Civilizations Rise and Fall", null, false, true);
+            ScoreMatcher.Pick("Guns, Germs and Steel: The Fate of Human Societies (Unabridged)", "Jared Diamond", new[] { guns })!.Url.Should().Be("u/guns");
+
+            var workWeek = Standalone("The 4-Hour Work Week: Escape the 9-5, Live Anywhere and Join the New Rich", "Timothy Ferriss", 3.59, 681);
+            ScoreMatcher.Pick("The 4-Hour Workweek: Escape 9-5, Live Anywhere, and Join the New Rich (Expanded and Updated)", "Timothy Ferriss", new[] { workWeek })!.Url.Should().Be(workWeek.Url);
+
+            // Loose is for the WHOLE title only: "The Stranger" is not "Strangers" by someone else, and never a different Camus work.
+            ScoreMatcher.Pick("The Stranger", "Albert Camus", new[] { Hit("Strangers", "Someone Else", 4.0, 50) }).Should().BeNull();
+        }
+
+        [Fact]
+        public void Pick_ATitleEndingInABang_IsACompleteHead()
+        {
+            var hit = Hit("You're It! On Hiding, Seeking, and Being Found", "Alan Watts", 4.56, 9);
+            ScoreMatcher.Pick("You're It!", "Alan Watts", new[] { hit })!.Url.Should().Be(hit.Url);
+            ScoreMatcher.Pick("You're It!", "Alan Watts", new[] { Hit("You're It: Crisis, Change, and How to Lead", "Leonard J. Marcus", 4.0, 3) }).Should().BeNull("another author");
+            ScoreMatcher.Pick("You're It", "Alan Watts", new[] { Hit("You're It Now", "Alan Watts", 4.0, 3) }).Should().BeNull("without the bang a continuation is another work");
+        }
+
+        [Fact]
+        public void Pick_LooserRules_NeedTheHitsPrimaryAuthorToBeOurs()
+        {
+            // A novelisation listing the source author second is not the novel.
+            var knockOff = new ScoreCandidate("Blade Runner: A Story of the Future", new[] { "Les Martin", "Philip K. Dick", "Hampton Fancher" }, 2.0, 4, "u/knockoff");
+            ScoreMatcher.Pick("Blade Runner", "Philip K. Dick (Blade Runner)", new[] { knockOff }).Should().BeNull();
+            // …but a whole-title match may list our author anywhere (translators and co-authors come first on some records).
+            ScoreMatcher.Pick("Death's End", "Cixin Liu", new[] { new ScoreCandidate("Death's End", new[] { "Ken Liu", "Cixin Liu" }, 4.3, 1953, "u/de") }).Should().NotBeNull();
+            // Co-author listed first still counts for a longer hit.
+            ScoreMatcher.Pick("I Can't Make This Up", "Neil Strauss - contributor, Kevin Hart", new[] { Hit("I Can't Make This Up: Life Lessons", "Kevin Hart", 4.11, 74) }).Should().NotBeNull();
+        }
+
 
         [Fact]
         public void Pick_MatchesThroughAVolumeTail()
@@ -178,7 +213,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         public void IsDerivative_FlagsCommentaryTitles(string candidate, string libraryKey, string surname, bool expected)
         {
             var surnames = surname.Length == 0 ? System.Array.Empty<string>() : new[] { surname };
-            ScoreMatcher.IsDerivative(libraryKey, surnames, new ScoreCandidate(candidate, System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(expected);
+            HitFilters.IsDerivative(libraryKey, surnames, new ScoreCandidate(candidate, System.Array.Empty<string>(), null, 0, string.Empty)).Should().Be(expected);
         }
 
         [Fact]
@@ -227,7 +262,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         [InlineData("Mistborn: The Final Empire", "The Final Empire: Mistborn, Book 1", false)]
         public void IsFragment_FlagsSplitEditions(string candidate, string library, bool expected)
         {
-            ScoreMatcher.IsFragment(library, candidate).Should().Be(expected);
+            HitFilters.IsFragment(library, candidate).Should().Be(expected);
         }
 
         [Fact]

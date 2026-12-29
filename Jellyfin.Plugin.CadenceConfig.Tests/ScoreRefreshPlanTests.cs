@@ -44,6 +44,22 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
+        public void ShouldRefresh_WhenTheBooksTitleOrAuthorChanged_WhateverTheState()
+        {
+            var match = At(MatchState.Matched, TimeSpan.FromMinutes(1));
+            match.Title = "Blade Runner";
+            match.Author = "Philip K. Dick";
+            ScoreRefreshPlan.ShouldRefresh(match, Now, "Blade Runner", "Philip K. Dick").Should().BeFalse("nothing changed");
+            ScoreRefreshPlan.ShouldRefresh(match, Now, "Do Androids Dream of Electric Sheep?", "Philip K. Dick").Should().BeTrue("retitled — maybe a different work");
+            var miss = At(MatchState.Unmatched, TimeSpan.FromMinutes(1));
+            miss.Title = "A Whole Life";
+            miss.Author = "Sam Peter Jackson";
+            ScoreRefreshPlan.ShouldRefresh(miss, Now, "A Whole Life", "Robert Seethaler").Should().BeTrue("the author tag was fixed");
+            ScoreRefreshPlan.ShouldRefresh(miss, Now, "A WHOLE LIFE (Unabridged)", "Sam Peter Jackson").Should().BeFalse("only spelling noise differs");
+            ScoreRefreshPlan.ShouldRefresh(null, Now, "Anything", string.Empty).Should().BeTrue();
+        }
+
+        [Fact]
         public void ShouldRefresh_AnErrorAfterAnHour()
         {
             ScoreRefreshPlan.ShouldRefresh(At(MatchState.Error, TimeSpan.FromMinutes(59)), Now).Should().BeFalse();
