@@ -9,6 +9,7 @@ using Jellyfin.Plugin.CadenceConfig.Deezer;
 using Jellyfin.Plugin.CadenceConfig.Discover;
 using Jellyfin.Plugin.CadenceConfig.Grab;
 using Jellyfin.Plugin.CadenceConfig.Lidarr;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 using Jellyfin.Plugin.CadenceConfig.Ratings;
 using Jellyfin.Plugin.CadenceConfig.Scores;
 using Jellyfin.Plugin.CadenceConfig.Storyteller;
@@ -32,11 +33,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
         /// <inheritdoc />
         public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
         {
-            serviceCollection.AddHttpClient("CadenceConfig", client =>
-            {
-                client.Timeout = TimeSpan.FromSeconds(30);
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("Jellyfin-CadenceConfig/1.0 (+https://github.com/johnpc/jellyfin-plugin-cadence-config)");
-            });
+            // Metrics: a live registry only when CADENCE_METRICS_ENABLED=true is in the process environment
+            // (read once, here); otherwise the no-op, so nothing below ever checks the gate. Registered
+            // FIRST so the named client's handler is in place before anything resolves the factory.
+            var metrics = MetricsFactory.Create(MetricsGate.FromEnvironment(), typeof(Plugin).Assembly.GetName().Version);
+            serviceCollection.AddSingleton(metrics);
+            CadenceHttpClient.Register(serviceCollection, metrics, Plugin.GetConfiguration);
 
             // Playlist import reads Deezer (no key) or Apple Music (the admin's own key).
             serviceCollection.AddSingleton<DeezerClient>();
@@ -49,6 +51,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
             serviceCollection.AddSingleton<PlaylistSource>();
 
             // Shared by the import controller (one-shot) and the sync scheduled task (recurring).
+            serviceCollection.AddSingleton<PlaylistWriter>();
             serviceCollection.AddSingleton<DeezerImportService>();
 
             // Discover: Deezer's public catalog + Lidarr's tracked artists, decorated against what Cadence has.
@@ -62,7 +65,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
                 sp.GetRequiredService<IDeezerCatalog>(),
                 sp.GetRequiredService<ILidarrArtists>(),
                 sp.GetRequiredService<IDiscoverLibrary>(),
-                () => DateTimeOffset.UtcNow));
+                () => DateTimeOffset.UtcNow,
+                metrics));
 
             // Discover books: the catalog (Hardcover with the admin's token, Open Library behind it) and
             // BookGrab (URL only, no key — proxied so it never reaches a client), decorated against the
@@ -88,7 +92,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
                 sp.GetRequiredService<IBookGrabClient>(),
                 sp.GetRequiredService<IAudiobookLibrary>(),
                 sp.GetRequiredService<RecentGrabs>(),
-                () => DateTimeOffset.UtcNow));
+                () => DateTimeOffset.UtcNow,
+                metrics));
 
             // Generates mosaic/name covers for art-less playlists (PlaylistCoverTask runs it).
             serviceCollection.AddSingleton<PlaylistCoverService>();
@@ -124,7 +129,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
                 sp.GetRequiredService<ILogger<JsonBookRatingRepository>>()));
             serviceCollection.AddSingleton(sp => new BookRatingsService(
                 sp.GetRequiredService<IBookRatingRepository>(),
-                () => DateTimeOffset.UtcNow));
+                () => DateTimeOffset.UtcNow,
+                metrics));
 
             // Community book scores: Hardcover (admin token, read per call) then Open Library, each spaced
             // to about one request a second, verdicts cached as JSON under the server's data directory.
@@ -136,7 +142,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
                     (new HardcoverProvider(sp.GetRequiredService<IHttpClientFactory>(), () => Plugin.GetConfiguration().HardcoverApiToken), ScoreThrottle.RealTime(TimeSpan.FromSeconds(1.1))),
                     (new OpenLibraryProvider(sp.GetRequiredService<IHttpClientFactory>()), ScoreThrottle.RealTime(TimeSpan.FromSeconds(1))),
                 },
-                () => DateTimeOffset.UtcNow));
+                () => DateTimeOffset.UtcNow,
+                metrics));
             serviceCollection.AddSingleton<ScoreRefreshService>();
 
             // Per-user audiobook bookmarks: the same shape as ratings, their own file.

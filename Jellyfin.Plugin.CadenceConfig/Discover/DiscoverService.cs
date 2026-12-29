@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
 using Jellyfin.Plugin.CadenceConfig.Lidarr;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 
 namespace Jellyfin.Plugin.CadenceConfig.Discover
 {
@@ -23,6 +24,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Discover
         private readonly ILidarrArtists _lidarr;
         private readonly IDiscoverLibrary _library;
         private readonly Func<DateTimeOffset> _now;
+        private readonly IMetrics _metrics;
         private readonly CallerCache<NewReleasesResult> _newReleases;
 
         /// <summary>Initializes a new instance of the <see cref="DiscoverService"/> class.</summary>
@@ -30,12 +32,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Discover
         /// <param name="lidarr">Lidarr's tracked artists.</param>
         /// <param name="library">The Jellyfin side.</param>
         /// <param name="now">The clock.</param>
-        public DiscoverService(IDeezerCatalog deezer, ILidarrArtists lidarr, IDiscoverLibrary library, Func<DateTimeOffset> now)
+        /// <param name="metrics">Where the tracked-artist count is reported.</param>
+        public DiscoverService(IDeezerCatalog deezer, ILidarrArtists lidarr, IDiscoverLibrary library, Func<DateTimeOffset> now, IMetrics metrics)
         {
             _deezer = deezer;
             _lidarr = lidarr;
             _library = library;
             _now = now;
+            _metrics = metrics;
             _newReleases = new CallerCache<NewReleasesResult>(NewReleasesTtl, now);
         }
 
@@ -85,7 +89,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Discover
         {
             var artists = await _deezer.ChartArtistsAsync(cancellationToken).ConfigureAwait(false);
             var albums = await _deezer.ChartAlbumsAsync(cancellationToken).ConfigureAwait(false);
-            var lidarr = LidarrArtistIndex.From(await _lidarr.TrackedArtistNamesAsync(cancellationToken).ConfigureAwait(false));
+            var lidarr = await LidarrIndexAsync(cancellationToken).ConfigureAwait(false);
             var catalog = _library.Catalog();
             return new TrendingResult
             {
@@ -121,7 +125,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Discover
                 recent.AddRange(ReleaseWindow.Recent(albums, today).Select(a => (a, artist.Name ?? name)));
             }
 
-            var lidarr = LidarrArtistIndex.From(await _lidarr.TrackedArtistNamesAsync(cancellationToken).ConfigureAwait(false));
+            var lidarr = await LidarrIndexAsync(cancellationToken).ConfigureAwait(false);
             var catalog = _library.Catalog();
             var result = new NewReleasesResult
             {
@@ -130,6 +134,18 @@ namespace Jellyfin.Plugin.CadenceConfig.Discover
             };
             _newReleases.Put(caller, result);
             return result;
+        }
+
+        /// <summary>Lidarr's tracked artists, indexed; the count is reported as a gauge whenever Lidarr answered.</summary>
+        private async Task<LidarrArtistIndex> LidarrIndexAsync(CancellationToken cancellationToken)
+        {
+            var names = await _lidarr.TrackedArtistNamesAsync(cancellationToken).ConfigureAwait(false);
+            if (names != null)
+            {
+                _metrics.SetGauge(CadenceMetrics.LidarrTrackedArtists, names.Count);
+            }
+
+            return LidarrArtistIndex.From(names);
         }
     }
 }

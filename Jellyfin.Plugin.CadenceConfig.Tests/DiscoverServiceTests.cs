@@ -7,6 +7,7 @@ using FluentAssertions;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
 using Jellyfin.Plugin.CadenceConfig.Discover;
 using Jellyfin.Plugin.CadenceConfig.Lidarr;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 using NSubstitute;
 using Xunit;
 
@@ -20,6 +21,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         private readonly IDeezerCatalog _deezer = Substitute.For<IDeezerCatalog>();
         private readonly ILidarrArtists _lidarr = Substitute.For<ILidarrArtists>();
         private readonly IDiscoverLibrary _library = Substitute.For<IDiscoverLibrary>();
+        private readonly MetricsRegistry _metrics = new(CadenceMetrics.All);
         private DateTimeOffset _clock = DateTimeOffset.Parse("2026-12-29T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
 
         public DiscoverServiceTests()
@@ -39,7 +41,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             _library.FollowedPlaylistId(Arg.Any<Guid>(), Arg.Any<string>()).Returns((string?)null);
         }
 
-        private DiscoverService Service() => new(_deezer, _lidarr, _library, () => _clock);
+        private DiscoverService Service() => new(_deezer, _lidarr, _library, () => _clock, _metrics);
 
         [Fact]
         public async Task Playlists_NoQuery_MergesChartAndEditorial_MarksFollowed()
@@ -121,6 +123,15 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             trending.Albums.Should().ContainSingle();
             trending.Albums[0].Availability.Should().Be(Availability.OnCadence);
             trending.Albums[0].JellyfinAlbumId.Should().Be("alb");
+            _metrics.Render().Should().Contain("cadence_lidarr_tracked_artists 1\n", "the gauge is set whenever Lidarr answered");
+        }
+
+        [Fact]
+        public async Task Trending_LeavesTheTrackedArtistGaugeAlone_WhenLidarrDidNotAnswer()
+        {
+            await Service().TrendingAsync(Ct);
+
+            _metrics.Render().Should().NotContain("\ncadence_lidarr_tracked_artists ", "only the HELP/TYPE lines mention it");
         }
 
         [Fact]

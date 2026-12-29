@@ -66,6 +66,18 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
+        public void Telemetry_FollowsTheMetricsGate_AndReadsOffByDefault()
+        {
+            CadenceConfigResult.FromConfiguration(new PluginConfiguration()).Telemetry.Should().BeFalse();
+            CadenceConfigResult.FromConfiguration(new PluginConfiguration(), telemetry: false).Telemetry.Should().BeFalse();
+            CadenceConfigResult.FromConfiguration(new PluginConfiguration(), telemetry: true).Telemetry.Should().BeTrue();
+
+            // Explicit on the wire either way: the client only reports when it reads true.
+            JsonSerializer.Serialize(CadenceConfigResult.FromConfiguration(new PluginConfiguration())).Should().Contain("\"Telemetry\":false");
+            JsonSerializer.Serialize(CadenceConfigResult.FromConfiguration(new PluginConfiguration(), telemetry: true)).Should().Contain("\"Telemetry\":true");
+        }
+
+        [Fact]
         public void FromConfiguration_DeezerImportAlwaysAvailable()
         {
             // Deezer's public API needs no config, so the endpoint exists whenever the plugin does.

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 using Jellyfin.Plugin.CadenceConfig.Scores;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Logging;
@@ -18,14 +19,17 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
     public sealed class BookScoresTask : IScheduledTask
     {
         private readonly ScoreRefreshService _service;
+        private readonly IMetrics _metrics;
         private readonly ILogger<BookScoresTask> _logger;
 
         /// <summary>Initializes a new instance of the <see cref="BookScoresTask"/> class.</summary>
         /// <param name="service">The refresh engine.</param>
+        /// <param name="metrics">Where runs are reported.</param>
         /// <param name="logger">The logger.</param>
-        public BookScoresTask(ScoreRefreshService service, ILogger<BookScoresTask> logger)
+        public BookScoresTask(ScoreRefreshService service, IMetrics metrics, ILogger<BookScoresTask> logger)
         {
             _service = service;
+            _metrics = metrics;
             _logger = logger;
         }
 
@@ -55,9 +59,14 @@ namespace Jellyfin.Plugin.CadenceConfig.ScheduledTasks
         }
 
         /// <inheritdoc />
-        public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
+        public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(progress);
+            return TaskRunRecorder.RunAsync(_metrics, TaskRunRecorder.BookScores, () => RunAsync(progress, cancellationToken), () => DateTimeOffset.UtcNow);
+        }
+
+        private async Task RunAsync(IProgress<double> progress, CancellationToken cancellationToken)
+        {
             if (!Plugin.GetConfiguration().BookScoresEnabled)
             {
                 _logger.LogInformation("Book scores: disabled in the plugin configuration; nothing to do.");

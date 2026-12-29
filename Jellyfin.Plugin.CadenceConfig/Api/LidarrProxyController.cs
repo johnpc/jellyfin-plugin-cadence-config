@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.CadenceConfig.Lidarr;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -27,16 +28,19 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
     public class LidarrProxyController : ControllerBase
     {
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly IMetrics _metrics;
         private readonly ILogger<LidarrProxyController> _logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="LidarrProxyController"/> class.
         /// </summary>
         /// <param name="httpClientFactory">The Jellyfin-provided HTTP client factory.</param>
+        /// <param name="metrics">Where proxied writes are counted.</param>
         /// <param name="logger">The logger.</param>
-        public LidarrProxyController(IHttpClientFactory httpClientFactory, ILogger<LidarrProxyController> logger)
+        public LidarrProxyController(IHttpClientFactory httpClientFactory, IMetrics metrics, ILogger<LidarrProxyController> logger)
         {
             _httpClientFactory = httpClientFactory;
+            _metrics = metrics;
             _logger = logger;
         }
 
@@ -76,6 +80,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
                     _logger.LogWarning("CadenceConfig: refused Lidarr proxy for {Method} {Path} (not allowlisted).", method.Method, subPath);
                 }
 
+                CountWrite(method, LidarrRequestOutcome.Rejected);
                 return StatusCode(plan.StatusCode);
             }
 
@@ -100,6 +105,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
                 using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
                 var payload = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 var mediaType = response.Content.Headers.ContentType?.MediaType ?? "application/json";
+                CountWrite(method, LidarrRequestOutcomeRule.FromStatus((int)response.StatusCode));
                 return new ContentResult
                 {
                     StatusCode = (int)response.StatusCode,
@@ -110,7 +116,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
                 _logger.LogWarning(ex, "CadenceConfig: Lidarr proxy request to {Target} failed.", target);
+                CountWrite(method, LidarrRequestOutcome.Error);
                 return StatusCode(StatusCodes.Status502BadGateway);
+            }
+        }
+
+        /// <summary>Only writes (artist/album adds, searches queued) are counted; reads are the client browsing.</summary>
+        private void CountWrite(HttpMethod method, LidarrRequestOutcome outcome)
+        {
+            if (method == HttpMethod.Post)
+            {
+                LidarrRequestOutcomeRule.Record(_metrics, outcome);
             }
         }
     }

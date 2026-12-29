@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 
 namespace Jellyfin.Plugin.CadenceConfig.Scores
 {
@@ -18,14 +19,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
     {
         private readonly IReadOnlyList<(IScoreProvider Provider, ScoreThrottle Throttle)> _providers;
         private readonly Func<DateTimeOffset> _clock;
+        private readonly IMetrics _metrics;
 
         /// <summary>Initializes a new instance of the <see cref="ScoreResolver"/> class.</summary>
         /// <param name="providers">The providers in preference order, each with its throttle.</param>
         /// <param name="clock">Supplies the current time.</param>
-        public ScoreResolver(IReadOnlyList<(IScoreProvider Provider, ScoreThrottle Throttle)> providers, Func<DateTimeOffset> clock)
+        /// <param name="metrics">Where each provider's verdict is counted.</param>
+        public ScoreResolver(IReadOnlyList<(IScoreProvider Provider, ScoreThrottle Throttle)> providers, Func<DateTimeOffset> clock, IMetrics metrics)
         {
             _providers = providers;
             _clock = clock;
+            _metrics = metrics;
         }
 
         /// <summary>Resolves one book.</summary>
@@ -43,6 +47,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 try
                 {
                     var match = await MatchAsync(provider, throttle, title, author, cancellationToken).ConfigureAwait(false);
+                    Count(provider, match != null ? "matched" : "unmatched");
                     if (match != null)
                     {
                         return Verdict(bookKey, partIds, title, author, MatchState.Matched, provider.Source, match, null);
@@ -51,6 +56,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 catch (ScoreProviderException ex)
                 {
                     lastError = $"{provider.Source}: {ex.Message}";
+                    Count(provider, ex.RetryAfter != null ? "throttled" : "error");
                     if (ex.RetryAfter != null)
                     {
                         throttle.Penalize(ScoreThrottle.BackoffFor(ex.RetryAfter));
@@ -102,6 +108,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             var names = LibraryAuthors.Names(author);
             return names.Count == 0 ? author : names[0];
         }
+
+        private void Count(IScoreProvider provider, string outcome) =>
+            _metrics.Increment(CadenceMetrics.ScoreRefreshes, MetricLabels.Lower(provider.Source), outcome);
 
         private BookScore Verdict(string bookKey, IReadOnlyList<string> partIds, string title, string author, MatchState state, ScoreSource? source, ScoreCandidate? match, string? lastError)
         {

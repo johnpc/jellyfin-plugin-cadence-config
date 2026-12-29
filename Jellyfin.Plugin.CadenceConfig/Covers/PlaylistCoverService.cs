@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
+using Jellyfin.Plugin.CadenceConfig.Metrics;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
@@ -29,6 +30,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Covers
     {
         private readonly ILibraryManager _libraryManager;
         private readonly IProviderManager _providerManager;
+        private readonly IMetrics _metrics;
         private readonly ILogger<PlaylistCoverService> _logger;
 
         /// <summary>
@@ -36,14 +38,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Covers
         /// </summary>
         /// <param name="libraryManager">Jellyfin library manager (enumerate playlists + resolve albums).</param>
         /// <param name="providerManager">Jellyfin provider manager (save the generated image).</param>
+        /// <param name="metrics">Where generated covers are counted.</param>
         /// <param name="logger">The logger.</param>
         public PlaylistCoverService(
             ILibraryManager libraryManager,
             IProviderManager providerManager,
+            IMetrics metrics,
             ILogger<PlaylistCoverService> logger)
         {
             _libraryManager = libraryManager;
             _providerManager = providerManager;
+            _metrics = metrics;
             _logger = logger;
         }
 
@@ -111,6 +116,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Covers
                     .SaveImage(playlist, stream, "image/png", ImageType.Primary, null, cancellationToken)
                     .ConfigureAwait(false);
                 await playlist.UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, cancellationToken).ConfigureAwait(false);
+                _metrics.Increment(CadenceMetrics.PlaylistCoversGenerated);
                 _logger.LogInformation("Playlist covers: set cover for {Name}.", playlist.Name);
                 return true;
             }
