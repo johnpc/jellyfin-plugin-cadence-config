@@ -14,7 +14,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
     {
         private const string SearchBody = """
             {"books":[
-              {"id":"1","title":"Project Hail Mary","author":"Andy Weir","narrator":"Ray Porter","format":"m4b","length":"16 hrs","torrentLink":"https://mam/tor/download.php/abc","category":"audiobook","size":"450 MiB","seeders":40,"leechers":1},
+              {"id":"1","title":"Project Hail Mary","author":"Andy Weir","narrator":"Ray Porter","format":"m4b","length":"16 hrs","downloadUrl":"https://mam/tor/download.php/abc","source":"mam","category":"audiobook","size":"450 MiB","seeders":40,"leechers":1},
               {"id":"2","title":"Project Hail Mary","author":"Andy Weir","format":"mp3","torrentLink":"https://mam/tor/download.php/def","size":null,"seeders":80}
             ],"hasMore":false,"totalResults":2}
             """;
@@ -35,7 +35,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             result.Books[0].Narrator.Should().Be("Ray Porter");
             result.Books[0].Format.Should().Be("m4b");
             result.Books[0].Length.Should().Be("16 hrs");
-            result.Books[0].TorrentLink.Should().Be("https://mam/tor/download.php/abc");
+            result.Books[0].Link.Should().Be("https://mam/tor/download.php/abc");
+            result.Books[1].Link.Should().Be("https://mam/tor/download.php/def", "a pre-Usenet torrentLink still counts");
             result.Books[1].Size.Should().BeNull();
             result.Books[1].Seeders.Should().Be(80);
             http.Requests[0].RequestUri!.AbsoluteUri.Should().Be("http://bg:3333/api/search?q=Project%20Hail%20Mary%20Andy%20Weir&category=audiobook&lang=en&sort=seeds");
@@ -91,14 +92,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             var http = new ScoreHttpFixture();
             http.Enqueue("""{"success":true,"message":"Added to Transmission","duplicate":false}""");
 
-            var result = await ClientFor(http).GrabAsync("https://mam/tor/download.php/abc", CancellationToken.None);
+            var result = await ClientFor(http).GrabAsync(new GrabOrder("https://mam/tor/download.php/abc", "mam", "Project Hail Mary", "Andy Weir", null), CancellationToken.None);
 
             result.Status.Should().Be(BookGrabStatus.Ok);
             result.Result!.Duplicate.Should().BeFalse();
             result.Result.Message.Should().Be("Added to Transmission");
             http.Requests[0].Method.Should().Be(HttpMethod.Post);
             http.Requests[0].RequestUri!.AbsoluteUri.Should().Be("http://bg:3333/api/grab");
-            http.Bodies[0].Should().Be("""{"torrentUrl":"https://mam/tor/download.php/abc","category":"audiobook"}""");
+            http.Bodies[0].Should().Be("""{"downloadUrl":"https://mam/tor/download.php/abc","source":"mam","category":"audiobook","title":"Project Hail Mary","author":"Andy Weir","releaseTitle":null}""");
         }
 
         [Fact]
@@ -106,26 +107,26 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var dup = new ScoreHttpFixture();
             dup.Enqueue("""{"success":true,"message":"Already in Transmission","duplicate":true}""");
-            (await ClientFor(dup).GrabAsync("t", CancellationToken.None)).Result!.Duplicate.Should().BeTrue();
+            (await ClientFor(dup).GrabAsync(new GrabOrder("t", "usenet", "T", null, null), CancellationToken.None)).Result!.Duplicate.Should().BeTrue();
 
             var refused = new ScoreHttpFixture();
             refused.Responses.Enqueue(new HttpResponseMessage(HttpStatusCode.BadGateway)
             {
                 Content = new StringContent("""{"error":"Transmission refused","code":"TRANSMISSION_UPSTREAM"}"""),
             });
-            var rejected = await ClientFor(refused).GrabAsync("t", CancellationToken.None);
+            var rejected = await ClientFor(refused).GrabAsync(new GrabOrder("t", "usenet", "T", null, null), CancellationToken.None);
             rejected.Status.Should().Be(BookGrabStatus.Rejected);
             rejected.Error!.Code.Should().Be("TRANSMISSION_UPSTREAM");
             rejected.Result.Should().BeNull();
 
             var notSuccess = new ScoreHttpFixture();
             notSuccess.Enqueue("""{"success":false}""");
-            (await ClientFor(notSuccess).GrabAsync("t", CancellationToken.None)).Status.Should().Be(BookGrabStatus.Unreachable);
+            (await ClientFor(notSuccess).GrabAsync(new GrabOrder("t", "usenet", "T", null, null), CancellationToken.None)).Status.Should().Be(BookGrabStatus.Unreachable);
 
             var offline = new ScoreHttpFixture { Offline = true };
-            (await ClientFor(offline).GrabAsync("t", CancellationToken.None)).Status.Should().Be(BookGrabStatus.Unreachable);
+            (await ClientFor(offline).GrabAsync(new GrabOrder("t", "usenet", "T", null, null), CancellationToken.None)).Status.Should().Be(BookGrabStatus.Unreachable);
 
-            (await ClientFor(new ScoreHttpFixture(), "nope").GrabAsync("t", CancellationToken.None)).Status.Should().Be(BookGrabStatus.Unreachable);
+            (await ClientFor(new ScoreHttpFixture(), "nope").GrabAsync(new GrabOrder("t", "usenet", "T", null, null), CancellationToken.None)).Status.Should().Be(BookGrabStatus.Unreachable);
         }
 
         [Fact]

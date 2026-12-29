@@ -170,7 +170,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             (await Service().EditionsAsync("Dune", "Frank Herbert", Ct)).Should().BeNull();
 
             _bookGrab.IsConfigured.Returns(true);
-            _bookGrab.SearchAsync("Dune Frank Herbert", Ct).Returns(BookGrabSearchResult.Ok(new[] { new BookGrabBook { Id = "1", Format = "m4b", TorrentLink = "l" } }));
+            _bookGrab.SearchAsync("Dune Frank Herbert", Ct).Returns(BookGrabSearchResult.Ok(new[] { new BookGrabBook { Id = "1", Format = "m4b", DownloadUrl = "l", Source = "usenet" } }));
             _bookGrab.SearchAsync("Dune", Ct).Returns(BookGrabSearchResult.Rejected(new BookGrabError { Code = "MAM_AUTH", Error = "expired", Hint = "log in" }));
 
             (await Service().EditionsAsync(" Dune ", " Frank Herbert ", Ct))!.Editions.Should().ContainSingle();
@@ -183,7 +183,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         public async Task Grab_RecordsOnlyOnSuccess()
         {
             var request = new BookGrabRequest { TorrentLink = "l", Title = "The Martian", Author = "Andy Weir" };
-            _bookGrab.GrabAsync("l", Ct).Returns(BookGrabGrabResult.Rejected(new BookGrabError { Code = "TRANSMISSION_UPSTREAM", Error = "Transmission refused" }));
+            _bookGrab.GrabAsync(Arg.Is<GrabOrder>(o => o.DownloadUrl == "l"), Ct).Returns(BookGrabGrabResult.Rejected(new BookGrabError { Code = "TRANSMISSION_UPSTREAM", Error = "Transmission refused" }));
 
             var failed = await Service().GrabAsync(request, Ct);
             failed.Status.Should().Be(GrabStatus.Failed);
@@ -191,11 +191,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             failed.Failure.Error.Should().Be("The download client (Transmission) couldn't take it — Transmission refused");
             _grabs.Contains("The Martian", "Andy Weir").Should().BeFalse("a failed grab is not being added");
 
-            _bookGrab.GrabAsync("l", Ct).Returns(BookGrabGrabResult.Unreachable());
+            _bookGrab.GrabAsync(Arg.Is<GrabOrder>(o => o.DownloadUrl == "l"), Ct).Returns(BookGrabGrabResult.Unreachable());
             (await Service().GrabAsync(request, Ct)).Failure!.Code.Should().Be("UNREACHABLE");
             _grabs.Contains("The Martian", "Andy Weir").Should().BeFalse();
 
-            _bookGrab.GrabAsync("l", Ct).Returns(BookGrabGrabResult.Ok(duplicate: false, "Added to Transmission"));
+            _bookGrab.GrabAsync(Arg.Is<GrabOrder>(o => o.DownloadUrl == "l"), Ct).Returns(BookGrabGrabResult.Ok(duplicate: false, "Added to Transmission"));
             var queued = await Service().GrabAsync(request, Ct);
             queued.Status.Should().Be(GrabStatus.Queued);
             queued.Result!.Message.Should().Be("Added to Transmission");
@@ -212,7 +212,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             outcome.Status.Should().Be(GrabStatus.NotConfigured);
             outcome.Result.Should().BeNull();
             outcome.Failure.Should().BeNull();
-            await _bookGrab.DidNotReceive().GrabAsync(Arg.Any<string>(), Ct);
+            await _bookGrab.DidNotReceive().GrabAsync(Arg.Any<GrabOrder>(), Ct);
         }
     }
 }

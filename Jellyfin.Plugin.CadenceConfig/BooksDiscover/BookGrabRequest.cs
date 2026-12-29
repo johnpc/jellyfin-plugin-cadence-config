@@ -11,5 +11,11 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
 
         /// <summary>Gets or sets the book's author, or null.</summary>
         public string? Author { get; set; }
+
+        /// <summary>Gets or sets the edition's source (<c>mam</c>/<c>usenet</c>); older clients omit it and the link decides.</summary>
+        public string? Source { get; set; }
+
+        /// <summary>Gets or sets the raw Usenet release name, when the edition had one.</summary>
+        public string? ReleaseTitle { get; set; }
     }
 }
