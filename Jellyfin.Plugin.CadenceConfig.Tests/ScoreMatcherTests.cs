@@ -395,5 +395,57 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             ScoreMatcher.SameWork(a, Hit("beloved", "X")).Should().BeTrue();
             ScoreMatcher.SameWork(a, Hit("Beloved Stranger", "X")).Should().BeFalse();
         }
+
+        /// <summary>With one rating enough, a study guide wearing the exact title and listing the real author second must not slip in.</summary>
+        [Fact]
+        public void Pick_AThinExactTitleNeedsOurAuthorFirst()
+        {
+            var guide = new ScoreCandidate("Fahrenheit 451", new[] { "SparkNotes", "Ray Bradbury" }, 4.0, 1, "u/guide");
+            ScoreMatcher.Pick("Fahrenheit 451", "Ray Bradbury", new[] { guide }).Should().BeNull("one reader and our author listed second");
+            // The same record with many readers and the same author order would be a real edition.
+            ScoreMatcher.Pick("Fahrenheit 451", "Ray Bradbury", new[] { guide with { Count = 2000 } }).Should().NotBeNull();
+            // A thin record that lists our author first is fine.
+            ScoreMatcher.Pick("Fahrenheit 451", "Ray Bradbury", new[] { new ScoreCandidate("Fahrenheit 451", new[] { "Ray Bradbury" }, 4.0, 1, "u/real") }).Should().NotBeNull();
+            ScoreMatcher.ThinCount.Should().Be(10);
+        }
+
+        [Theory]
+        [InlineData("Fahrenheit 451 (Spark Notes Literature Guide)")]
+        [InlineData("Fahrenheit 451: Literature Guide")]
+        [InlineData("Fahrenheit 451 Trivia")]
+        [InlineData("Fahrenheit 451 (Illustrated Classics)")]
+        public void Pick_RefusesStudyGuidesAndTrivia(string title)
+        {
+            ScoreMatcher.Pick("Fahrenheit 451", "Ray Bradbury", new[] { Hit(title, "Ray Bradbury", 4.0, 500) }).Should().BeNull();
+        }
+
+        /// <summary>Numbered series entries whose titles nest are two books, not one work in two editions.</summary>
+        [Fact]
+        public void Pick_SameWork_RespectsSeriesPositions()
+        {
+            var parent = new ScoreCandidate("Fablehaven", new[] { "Brandon Mull" }, 4.1, 2000, "u/fablehaven", "Fablehaven", 1, false, true);
+            var sequel = new ScoreCandidate("Fablehaven: Rise of the Evening Star", new[] { "Brandon Mull" }, 4.2, 5000, "u/sequel", "Fablehaven", 2, false, true);
+            ScoreMatcher.Pick("Fablehaven", "Brandon Mull", new[] { parent, sequel })!.Url.Should().Be("u/fablehaven");
+            ScoreMatcher.Pick("Fablehaven", "Brandon Mull", new[] { sequel, parent })!.Url.Should().Be("u/fablehaven");
+            ScoreMatcher.SameWork(parent, sequel).Should().BeFalse();
+
+            var twilight = new ScoreCandidate("Twilight", new[] { "Stephenie Meyer" }, 3.6, 9000, "u/twilight", "The Twilight Saga", 1, false, true);
+            var newMoon = new ScoreCandidate("Twilight: New Moon", new[] { "Stephenie Meyer" }, 3.5, 12000, "u/newmoon", "The Twilight Saga", 2, false, true);
+            ScoreMatcher.Pick("Twilight", "Stephenie Meyer", new[] { newMoon, twilight })!.Url.Should().Be("u/twilight");
+
+            // Two editions of the SAME numbered entry still merge to the most-rated record.
+            var edition = new ScoreCandidate("Twilight: Collector's Edition", new[] { "Stephenie Meyer" }, 3.6, 30000, "u/edition", "The Twilight Saga", 1, false, true);
+            ScoreMatcher.Pick("Twilight", "Stephenie Meyer", new[] { twilight, edition })!.Url.Should().Be("u/edition");
+        }
+
+        [Fact]
+        public void Pick_BangHead_AndSameWork_Agree()
+        {
+            var exact = Hit("You're It!", "Alan Watts", 5.0, 1);
+            var subtitled = Hit("You're It! On Hiding, Seeking, and Being Found", "Alan Watts", 4.56, 9);
+            ScoreMatcher.Pick("You're It!", "Alan Watts", new[] { exact, subtitled })!.Count.Should().Be(9);
+            TitleNormalizer.CandidateHead("You're It! On Hiding, Seeking, and Being Found").Should().Be("youre it");
+            TitleNormalizer.CandidateHead("Do Androids Dream of Electric Sheep? and Other Stories").Should().Be("do androids dream of electric sheep");
+        }
     }
 }

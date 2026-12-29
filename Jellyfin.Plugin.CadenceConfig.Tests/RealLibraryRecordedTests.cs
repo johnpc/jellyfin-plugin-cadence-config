@@ -228,7 +228,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new("Mon Cher Amour: The Love Letters of Albert Camus and Maria Casares, 1944-1959", new[] { "Albert Camus", "Sandra Smith", "Cory Stockwell" }, 0.0, 0, "https://hardcover.app/books/mon-cher-amour", null, null, false, true),
                 new("Albert Camus", new[] { "Catherine Camus", "Marcelle Mahasela" }, 0.0, 0, "https://hardcover.app/books/albert-camus-2012", null, null, false, true),
                 new("La Peste d'Albert Camus", new[] { "Bernard Alluin", "Albert Camus" }, 0.0, 0, "https://hardcover.app/books/la-peste-dalbert-camus", null, null, false, true),
-                new("The Stranger", new[] { "Albert Camus", "Matthew Ward" }, 3.972921743839697, 3693, "https://hardcover.app/books/the-stranger", null, null, false, true),
+                new("The Stranger", new[] { "Albert Camus", "Matthew Ward" }, 3.972936400541272, 3695, "https://hardcover.app/books/the-stranger", null, null, false, true),
                 new("At the Existentialist Café: Freedom, Being, and Apricot Cocktails with Jean-Paul Sartre, Simone de Beauvoir, Albert Camus, Martin Heidegger, Maurice Merleau-Ponty and Others", new[] { "Sarah Bakewell" }, 4.777777777777778, 9, "https://hardcover.app/books/at-the-existentialist-cafe-freedom-being-and-apricot-cocktails-with-jean-paul-sartre-simone-de-beauvoir-albert-camus-martin-heidegger-maurice-merleau-ponty-and-others", null, null, false, true),
                 new("Albert Camus / The Outsider", System.Array.Empty<string>(), 3.6, 5, "https://hardcover.app/books/albert-camus-the-outsider", null, null, false, true),
                 new("A Life Worth Living: Albert Camus and the Quest for Meaning", new[] { "Robert Zaretsky" }, 4.0, 1, "https://hardcover.app/books/a-life-worth-living", null, null, false, true),
@@ -498,7 +498,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         {
             var hits = new ScoreCandidate[]
             {
-                new("The Stranger", new[] { "Albert Camus", "Matthew Ward" }, 3.972921743839697, 3693, "https://hardcover.app/books/the-stranger", null, null, false, true),
+                new("The Stranger", new[] { "Albert Camus", "Matthew Ward" }, 3.972936400541272, 3695, "https://hardcover.app/books/the-stranger", null, null, false, true),
                 new("The Stranger", new[] { "Harlan Coben" }, 3.648550724637681, 138, "https://hardcover.app/books/the-stranger-2015", null, null, false, true),
                 new("The Stranger", new[] { "Katherine Applegate" }, 3.833333333333333, 51, "https://hardcover.app/books/the-stranger-1997", "Animorphs", 7.0, false, true),
                 new("The Stranger", new[] { "Harold Bloom" }, 4.366666666666667, 15, "https://hardcover.app/books/the-stranger-275e942b-d4e4-4c4c-a839-b1b4b5198832", null, null, false, true),
@@ -506,7 +506,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             };
             var pick = ScoreMatcher.Pick("The Stranger: International Edition", "Albert Camus", hits);
             pick!.Url.Should().Be("https://hardcover.app/books/the-stranger");
-            pick.Count.Should().Be(3693);
+            pick.Count.Should().Be(3695);
         }
 
         [Fact]

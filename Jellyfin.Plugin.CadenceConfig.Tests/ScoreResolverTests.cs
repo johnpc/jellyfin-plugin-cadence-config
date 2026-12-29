@@ -105,7 +105,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
 
             verdict.Count.Should().Be(74);
             hardcover.Queries.Should().Equal(string.Empty, "Kevin Hart");
-            ScoreResolver.ThinCount.Should().Be(10);
+            ScoreMatcher.ThinCount.Should().Be(10);
         }
 
         [Fact]

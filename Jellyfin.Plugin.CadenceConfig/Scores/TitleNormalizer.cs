@@ -112,13 +112,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
             return cut > 0 ? Spaces().Replace(text[..cut], " ").Trim() : string.Empty;
         }
 
-        /// <summary>The normalised key of a catalogue title's own head — the part before its first ":" / " - " / "," / "(" — or
-        /// empty when the title has no such subtitle.</summary>
+        /// <summary>The normalised key of a catalogue title's own head — the part before its first ":" / " - " / "," / "(" / "! " /
+        /// "? " — or empty when the title has no such subtitle.</summary>
         /// <param name="candidateTitle">The hit's raw title.</param>
         /// <returns>The head key, or empty.</returns>
         public static string CandidateHead(string candidateTitle)
         {
-            var cuts = new[] { candidateTitle.IndexOf(':', StringComparison.Ordinal), candidateTitle.IndexOf(" - ", StringComparison.Ordinal), candidateTitle.IndexOf(',', StringComparison.Ordinal), candidateTitle.IndexOf('(', StringComparison.Ordinal) }
+            var cuts = new[]
+                {
+                    candidateTitle.IndexOf(':', StringComparison.Ordinal), candidateTitle.IndexOf(" - ", StringComparison.Ordinal), candidateTitle.IndexOf(',', StringComparison.Ordinal),
+                    candidateTitle.IndexOf('(', StringComparison.Ordinal), candidateTitle.IndexOf("! ", StringComparison.Ordinal), candidateTitle.IndexOf("? ", StringComparison.Ordinal),
+                }
                 .Where(i => i > 0).ToList();
             return cuts.Count == 0 ? string.Empty : Normalize(candidateTitle[..cuts.Min()]);
         }

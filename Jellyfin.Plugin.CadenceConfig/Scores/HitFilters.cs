@@ -21,7 +21,8 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
 
         private static readonly string[] DerivativeMarkers =
         {
-            "summary", "analysis", "study guide", "workbook", "sparknotes", "cliffsnotes", "cliffs notes", "guide to", "companion to", "lessons from", "conversation starters", "sidekick",
+            "summary", "analysis", "study guide", "workbook", "sparknotes", "spark notes", "cliffsnotes", "cliffs notes", "guide to", "companion to", "lessons from", "conversation starters", "sidekick",
+            "literature guide", "trivia", "illustrated classics",
             "box set", "boxed set", "boxset", "collection", "complete set", "omnibus", "trilogy", "series", "books 1", "bundle", "anthology",
         };
 
@@ -38,7 +39,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 return true;
             }
 
-            var key = TitleNormalizer.Normalize(candidate.Title);
+            // Markers hide inside parentheses too — "(Spark Notes Literature Guide)", "(Illustrated Classics)" — which the
+            // normaliser otherwise drops, so look at the title with its brackets opened.
+            var key = TitleNormalizer.Normalize(candidate.Title.Replace('(', ' ').Replace(')', ' ').Replace('[', ' ').Replace(']', ' '));
             var padded = $" {key} ";
             var libraryPadded = $" {libraryKey} ";
 

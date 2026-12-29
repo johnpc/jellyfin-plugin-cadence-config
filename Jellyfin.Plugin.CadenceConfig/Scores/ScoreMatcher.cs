@@ -28,6 +28,11 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         /// compilations) still applies, and a record with NO ratings never scores.</summary>
         public const int MinCount = 1;
 
+        /// <summary>A record with fewer ratings than this is thin: it must list our author FIRST whatever its title says (a
+        /// one-reader "Fahrenheit 451" by "SparkNotes; Ray Bradbury" is a study guide), and the resolver keeps searching past
+        /// it for a better-rated record of the same work.</summary>
+        public const int ThinCount = 10;
+
         /// <summary>Bumped whenever the matching rules change. A stored miss or error made by an OLDER matcher is re-evaluated on
         /// the next refresh instead of waiting out its TTL, so a plugin update that learns new title shapes takes effect at once.</summary>
         public const int Version = 4;
@@ -83,13 +88,21 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
         }
 
         /// <summary>True when two hits are the same work under two titles: equal normalised titles, or one title is the other's head
-        /// before a subtitle separator. Different works that merely share a head ("Dune" / "Dune: House Atreides") never both
-        /// reach this point — the shorter head is not substantial, or the author differs.</summary>
+        /// before a subtitle separator — unless the catalogue numbers them differently in a series. Different works that merely
+        /// share a head ("Dune" / "Dune: House Atreides") never both reach this point — the shorter head is not substantial, or
+        /// the author differs.</summary>
         /// <param name="a">One hit.</param>
         /// <param name="b">Another hit.</param>
         /// <returns>True when they are the same work.</returns>
         public static bool SameWork(ScoreCandidate a, ScoreCandidate b)
         {
+            // Two numbered entries of a series are two books, however their titles nest ("Fablehaven" #1, "Fablehaven: Rise of
+            // the Evening Star" #2).
+            if (a.SeriesPosition != null && b.SeriesPosition != null && a.SeriesPosition != b.SeriesPosition)
+            {
+                return false;
+            }
+
             var na = TitleNormalizer.Normalize(a.Title);
             var nb = TitleNormalizer.Normalize(b.Title);
             if (na == nb)
@@ -171,9 +184,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
 
         private static bool Rated(ScoreCandidate c) => c.Rating is > 0 && c.Count >= MinCount;
 
-        /// <summary>Any library author among the hit's authors — and for the looser title rules (a longer hit, a shared head, a
-        /// loose spelling) the hit's FIRST-listed author must be one of ours: "Blade Runner: A Story of the Future" lists Les
-        /// Martin first and Philip K. Dick as the source, and is not Dick's novel.</summary>
+        /// <summary>Any library author among the hit's authors — and the hit's FIRST-listed author must be ours for the looser
+        /// title rules (a longer hit, a shared head, a loose spelling) and for any THIN record (fewer than <see cref="ThinCount"/>
+        /// ratings): "Blade Runner: A Story of the Future" lists Les Martin first and Philip K. Dick as the source; a one-reader
+        /// "Fahrenheit 451" by "SparkNotes; Ray Bradbury" is a study guide wearing the title.</summary>
         private static bool AuthorAgrees(IReadOnlyList<string> surnames, ScoreCandidate candidate, double titleScore)
         {
             var tokens = candidate.Authors.SelectMany(a => TitleNormalizer.Normalize(a).Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToHashSet(StringComparer.Ordinal);
@@ -182,7 +196,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Scores
                 return false;
             }
 
-            if (titleScore >= TailExact)
+            if (titleScore >= TailExact && candidate.Count >= ThinCount)
             {
                 return true;
             }
