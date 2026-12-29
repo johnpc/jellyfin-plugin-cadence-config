@@ -53,13 +53,19 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
-        public async Task HardcoverFailed_OpenLibraryAnswersThatCall()
+        public async Task HardcoverFailed_SearchFallsBack_ShelvesDoNot()
         {
             _hardcover.TrendingAsync(Ct).Returns((IReadOnlyList<CatalogBook>?)null);
             _hardcover.PopularNewAsync(Ct).Returns((IReadOnlyList<CatalogBook>?)null);
+            _hardcover.ByAuthorAsync(Arg.Any<string>(), Ct).Returns((IReadOnlyList<CatalogBook>?)null);
+            _hardcover.SearchAsync(Arg.Any<string>(), Ct).Returns((IReadOnlyList<CatalogBook>?)null);
 
-            (await Chain().TrendingAsync(Ct)).Should().BeSameAs(FromOpenLibrary);
-            (await Chain().PopularNewAsync(Ct)).Should().BeNull("neither source has a popular-new list here");
+            (await Chain().SearchAsync("q", Ct)).Should().BeSameAs(FromOpenLibrary, "a typed search deserves any answer");
+            (await Chain().TrendingAsync(Ct)).Should().BeNull("an Open Library shelf has no audiobook or language facts");
+            (await Chain().PopularNewAsync(Ct)).Should().BeNull();
+            (await Chain().ByAuthorAsync("A", Ct)).Should().BeNull();
+            await _openLibrary.DidNotReceive().TrendingAsync(Ct);
+            await _openLibrary.DidNotReceive().ByAuthorAsync(Arg.Any<string>(), Ct);
         }
 
         [Fact]

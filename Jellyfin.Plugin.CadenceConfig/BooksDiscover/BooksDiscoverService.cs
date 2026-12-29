@@ -20,12 +20,16 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         /// <summary>How long the new-releases author scan is reused.</summary>
         public static readonly TimeSpan NewReleasesTtl = TimeSpan.FromHours(6);
 
+        /// <summary>Consecutive failed author reads after which a scan stops (the catalog is down for now).</summary>
+        private const int ScanFailureStop = 3;
+
         private readonly IBookCatalog _catalog;
         private readonly IBookGrabClient _bookGrab;
         private readonly IAudiobookLibrary _library;
         private readonly RecentGrabs _grabs;
         private readonly Func<DateTimeOffset> _now;
         private readonly IMetrics _metrics;
+
         private readonly object _gate = new();
         private (DateTimeOffset At, IReadOnlyList<CatalogBook> Books, int Authors)? _scan;
 
@@ -186,15 +190,35 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
             var authors = BookReleaseWindow.Authors(Library().AuthorNames);
             var thisYear = _now().UtcDateTime.Year;
             var books = new List<CatalogBook>();
+            var failures = 0;
+            var scanned = 0;
             foreach (var author in authors)
             {
-                books.AddRange(await _catalog.ByAuthorAsync(author, cancellationToken).ConfigureAwait(false) ?? Array.Empty<CatalogBook>());
+                var theirs = await _catalog.ByAuthorAsync(author, cancellationToken).ConfigureAwait(false);
+                if (theirs == null)
+                {
+                    // A failed read (Hardcover rate-limited, say). A few in a row means the source is down for
+                    // now: stop asking, show what we have, and don't cache it so the next request tries again.
+                    if (++failures >= ScanFailureStop)
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                failures = 0;
+                scanned++;
+                books.AddRange(theirs);
             }
 
-            var scan = (_now(), BookReleaseWindow.Recent(books, thisYear), authors.Count);
-            lock (_gate)
+            var scan = (_now(), BookReleaseWindow.Recent(books, thisYear), scanned);
+            if (scanned == authors.Count)
             {
-                _scan = scan;
+                lock (_gate)
+                {
+                    _scan = scan;
+                }
             }
 
             return scan;

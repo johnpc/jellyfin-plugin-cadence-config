@@ -6,9 +6,12 @@ using System.Threading.Tasks;
 namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
 {
     /// <summary>
-    /// Hardcover first, Open Library as the fallback: a list is read from Hardcover when a token is set and
-    /// Open Library answers only when Hardcover is unconfigured or that one call failed. A single book is read
-    /// from whichever source its key names — a Hardcover id means nothing to Open Library and vice versa.
+    /// Hardcover first, Open Library as the fallback. SEARCH falls back to Open Library when Hardcover is
+    /// unconfigured or that one call failed — the reader typed a title and any answer beats none. The SHELVES
+    /// (trending, popular, by author) fall back only when Hardcover is unconfigured: an Open Library shelf
+    /// carries no audiobook or language facts, so after a Hardcover failure (a 429, say) it filled the live
+    /// "New from authors" shelf with translations and emptied "Popular". A failed shelf read stays a failure
+    /// and the service shows an empty shelf. A single book is read from whichever source its key names.
     /// </summary>
     public sealed class BookCatalogChain : IBookCatalog
     {
@@ -29,11 +32,11 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
 
         /// <inheritdoc />
         public Task<IReadOnlyList<CatalogBook>?> TrendingAsync(CancellationToken cancellationToken) =>
-            FirstAsync(c => c.TrendingAsync(cancellationToken));
+            ShelfAsync(c => c.TrendingAsync(cancellationToken));
 
         /// <inheritdoc />
         public Task<IReadOnlyList<CatalogBook>?> PopularNewAsync(CancellationToken cancellationToken) =>
-            FirstAsync(c => c.PopularNewAsync(cancellationToken));
+            ShelfAsync(c => c.PopularNewAsync(cancellationToken));
 
         /// <inheritdoc />
         public Task<IReadOnlyList<CatalogBook>?> SearchAsync(string query, CancellationToken cancellationToken) =>
@@ -41,7 +44,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
 
         /// <inheritdoc />
         public Task<IReadOnlyList<CatalogBook>?> ByAuthorAsync(string author, CancellationToken cancellationToken) =>
-            FirstAsync(c => c.ByAuthorAsync(author, cancellationToken));
+            ShelfAsync(c => c.ByAuthorAsync(author, cancellationToken));
 
         /// <summary>The book a prefixed key names, from its own source.</summary>
         /// <param name="id">The full key (<c>hc:…</c> or <c>ol:…</c>).</param>
@@ -56,6 +59,10 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
                 _ => Task.FromResult<CatalogBook?>(null),
             };
         }
+
+        /// <summary>A shelf: Hardcover when configured (its failure is the answer), else Open Library.</summary>
+        private Task<IReadOnlyList<CatalogBook>?> ShelfAsync(Func<IBookCatalog, Task<IReadOnlyList<CatalogBook>?>> read) =>
+            _hardcoverConfigured() ? read(_hardcover) : read(_openLibrary);
 
         private async Task<IReadOnlyList<CatalogBook>?> FirstAsync(Func<IBookCatalog, Task<IReadOnlyList<CatalogBook>?>> read)
         {

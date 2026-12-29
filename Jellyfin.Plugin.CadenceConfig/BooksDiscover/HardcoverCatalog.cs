@@ -26,6 +26,8 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         private readonly Func<string?> _token;
         private readonly Func<DateTimeOffset> _now;
         private readonly ILogger<HardcoverCatalog> _logger;
+        private readonly RateLimitPause _pause = new();
+        private readonly AuthorIdCache _authors = new();
 
         /// <summary>Initializes a new instance of the <see cref="HardcoverCatalog"/> class.</summary>
         /// <param name="httpClientFactory">The HTTP client factory (named client "CadenceConfig").</param>
@@ -86,25 +88,26 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
         /// <inheritdoc />
         public async Task<IReadOnlyList<CatalogBook>?> ByAuthorAsync(string author, CancellationToken cancellationToken)
         {
-            var body = await PostAsync(HardcoverQueries.AuthorSearch, author, cancellationToken).ConfigureAwait(false);
-            if (body == null)
+            if (!_authors.TryGet(author, _now(), out var authorId))
             {
-                return null;
+                var body = await PostAsync(HardcoverQueries.AuthorSearch, author, cancellationToken).ConfigureAwait(false);
+                var authorIds = body == null ? null : Parse(HardcoverBookParser.AuthorIds, body);
+                if (authorIds == null)
+                {
+                    return null;
+                }
+
+                authorId = authorIds.Count == 0 ? null : authorIds[0];
+                _authors.Put(author, authorId, _now());
             }
 
-            var authorIds = Parse(HardcoverBookParser.AuthorIds, body);
-            if (authorIds == null)
-            {
-                return null;
-            }
-
-            if (authorIds.Count == 0)
+            if (authorId is not { } id)
             {
                 // Hardcover answered and knows no such author: nothing new from them, which is an answer.
                 return Array.Empty<CatalogBook>();
             }
 
-            var books = await BooksAsync(HardcoverQueries.BooksByAuthor(authorIds[0], Today()), cancellationToken).ConfigureAwait(false);
+            var books = await BooksAsync(HardcoverQueries.BooksByAuthor(id, Today()), cancellationToken).ConfigureAwait(false);
             return EnglishShelf.Filter(books);
         }
 
@@ -141,13 +144,25 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
                 Content = q == null ? JsonContent.Create(new { query }) : JsonContent.Create(new { query, variables = new { q } }),
             };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
+            if (_pause.IsPaused(_now()))
+            {
+                return null; // Hardcover refused us a moment ago; let the limit recover before asking again.
+            }
+
             try
             {
                 var client = _httpClientFactory.CreateClient("CadenceConfig");
                 using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                if ((int)response.StatusCode == 429)
+                {
+                    _pause.NoteRefused(_now());
+                    _logger.LogWarning("CadenceConfig: Hardcover rate-limited us (429); pausing Hardcover reads for {Seconds} s.", (int)RateLimitPause.Hold.TotalSeconds);
+                    return null;
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
-                    _logger.LogWarning("CadenceConfig: Hardcover returned {Status}; falling back to Open Library.", (int)response.StatusCode);
+                    _logger.LogWarning("CadenceConfig: Hardcover returned {Status}.", (int)response.StatusCode);
                     return null;
                 }
 
@@ -155,7 +170,7 @@ namespace Jellyfin.Plugin.CadenceConfig.BooksDiscover
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
-                _logger.LogWarning(ex, "CadenceConfig: Hardcover request failed; falling back to Open Library.");
+                _logger.LogWarning(ex, "CadenceConfig: Hardcover request failed.");
                 return null;
             }
         }

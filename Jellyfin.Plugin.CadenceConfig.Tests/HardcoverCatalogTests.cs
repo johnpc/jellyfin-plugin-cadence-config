@@ -90,6 +90,35 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
+        public async Task ByAuthor_RemembersTheAuthorId_SoARepeatScanAsksOnce()
+        {
+            var http = new ScoreHttpFixture();
+            http.Enqueue("""{"data":{"search":{"results":{"hits":[{"document":{"id":"771","name":"Andy Weir"}}]}}}}""");
+            http.Enqueue("{\"data\":{\"books\":[" + Book1 + "]}}");
+            http.Enqueue("{\"data\":{\"books\":[" + Book1 + "]}}");
+            var catalog = CatalogFor(http);
+
+            (await catalog.ByAuthorAsync("Andy Weir", CancellationToken.None)).Should().ContainSingle();
+            (await catalog.ByAuthorAsync("andy weir", CancellationToken.None)).Should().ContainSingle();
+
+            http.Requests.Should().HaveCount(3, "one author lookup, then one books read per scan");
+            Query(http.Bodies[2]).Should().Contain("author_id: {_eq: 771}");
+        }
+
+        [Fact]
+        public async Task RateLimited_PausesEveryHardcoverRead_InsteadOfBurningTheLimit()
+        {
+            var http = new ScoreHttpFixture();
+            http.Enqueue(System.Net.HttpStatusCode.TooManyRequests);
+            var catalog = CatalogFor(http);
+
+            (await catalog.PopularNewAsync(CancellationToken.None)).Should().BeNull();
+            (await catalog.TrendingAsync(CancellationToken.None)).Should().BeNull("paused: not even asked");
+            (await catalog.ByAuthorAsync("A", CancellationToken.None)).Should().BeNull();
+            http.Requests.Should().HaveCount(1, "the 429 is the only request that went out");
+        }
+
+        [Fact]
         public async Task ByAuthor_ResolvesTheAuthorIdThenReadsTheirBooks()
         {
             var http = new ScoreHttpFixture();
