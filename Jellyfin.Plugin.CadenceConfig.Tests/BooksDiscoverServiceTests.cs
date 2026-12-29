@@ -35,7 +35,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
             _library.Snapshot().Returns(new AudiobookSnapshot(new[] { new AudiobookEntry("phm", "Project Hail Mary", null, "Andy Weir", null) }));
         }
 
-        private BooksDiscoverService Service() => new(_catalog, _bookGrab, _library, _grabs, () => _clock, _metrics);
+        private readonly List<TimeSpan> _delays = new();
+
+        private BooksDiscoverService Service() => new(
+            _catalog, _bookGrab, _library, _grabs, () => _clock, _metrics, (d, _) =>
+            {
+                _delays.Add(d);
+                return Task.CompletedTask;
+            });
 
         private static CatalogBook Book(string key, string title, string? author, int? year = null) => new() { Key = key, Title = title, Author = author, Year = year };
 
@@ -93,7 +100,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 Book("hc:21", "Undated", "Frank Herbert"),
             });
 
-            var result = await Service().NewReleasesAsync(Ct);
+            var service = Service();
+            (await service.RefreshNewReleasesAsync(null, Ct)).Should().BeTrue();
+            var result = await service.NewReleasesAsync(Ct);
 
             result.Authors.Should().Be(2);
             result.Books.Select(b => b.Title).Should().Equal("Brand New", "Last Year's");
@@ -106,7 +115,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
-        public async Task NewReleases_StopsAfterThreeFailedAuthorsInARow_AndDoesNotCacheThePartialScan()
+        public async Task Refresh_IsPaced_WaitsOutARefusal_StopsAfterThreeFailuresInARow_KeepsThePartialShelf()
         {
             _library.Snapshot().Returns(new AudiobookSnapshot(new[]
             {
@@ -117,46 +126,69 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
                 new AudiobookEntry("e", "E", null, "Ee Author", null),
             }));
             _catalog.ByAuthorAsync("Aa Author", Ct).Returns(new[] { new CatalogBook { Key = "hc:1", Title = "One", Year = 2026, HasAudiobook = true } });
-            // Bb, Cc, Dd fail (rate-limited) → the scan stops before Ee is ever asked.
+            // Bb, Cc, Dd fail (rate-limited) → the refresh stops before Ee is ever asked.
+            var service = Service();
 
-            var first = await Service().NewReleasesAsync(Ct);
-            first.Authors.Should().Be(1, "only the authors actually read count");
-            first.Books.Should().ContainSingle(b => b.Title == "One");
+            (await service.RefreshNewReleasesAsync(null, Ct)).Should().BeTrue();
+            var result = await service.NewReleasesAsync(Ct);
+
+            result.Authors.Should().Be(1, "only the authors actually read count");
+            result.Complete.Should().BeFalse();
+            result.Scanning.Should().BeFalse();
+            result.Books.Should().ContainSingle(b => b.Title == "One");
             await _catalog.DidNotReceive().ByAuthorAsync("Ee Author", Ct);
-
-            _catalog.ClearReceivedCalls();
-            await Service().NewReleasesAsync(Ct);
-            await _catalog.Received(1).ByAuthorAsync("Aa Author", Ct);
+            _delays.Should().Equal(
+                NewReleasesScan.Pace, RateLimitPause.Hold,
+                NewReleasesScan.Pace, RateLimitPause.Hold,
+                NewReleasesScan.Pace);
         }
 
         [Fact]
-        public async Task NewReleases_ScanIsCachedSixHours_DecorationIsNot()
+        public async Task NewReleases_ServesTheLastRefresh_DecorationIsLive_RequestsNeverScan()
         {
             _catalog.ByAuthorAsync("Andy Weir", Ct).Returns(new[] { Book("hc:12", "Brand New", "Andy Weir", 2026) });
             var service = Service();
 
+            await service.RefreshNewReleasesAsync(null, Ct);
             var first = await service.NewReleasesAsync(Ct);
             first.Books[0].Availability.Should().Be(Availability.NotOnCadence);
+            first.Complete.Should().BeTrue();
+            first.RefreshedAt.Should().Be(_clock);
 
             _grabs.Record("Brand New", "Andy Weir");
-            _clock = _clock.AddHours(5);
+            _clock = _clock.AddHours(7);
             var second = await service.NewReleasesAsync(Ct);
             second.Books[0].Availability.Should().Be(Availability.BeingAdded, "availability is recomputed on every call");
             await _catalog.Received(1).ByAuthorAsync("Andy Weir", Ct);
+        }
 
-            _clock = _clock.AddHours(2);
-            await service.NewReleasesAsync(Ct);
-            await _catalog.Received(2).ByAuthorAsync("Andy Weir", Ct);
+        [Fact]
+        public async Task Refresh_RunsOnce_ASecondCallerIsToldNo()
+        {
+            var gate = new TaskCompletionSource<IReadOnlyList<CatalogBook>?>();
+            _catalog.ByAuthorAsync("Andy Weir", Ct).Returns(gate.Task);
+            var service = Service();
+
+            var running = service.RefreshNewReleasesAsync(null, Ct);
+            (await service.RefreshNewReleasesAsync(null, Ct)).Should().BeFalse("one refresh at a time");
+            (await service.NewReleasesAsync(Ct)).Scanning.Should().BeTrue();
+
+            gate.SetResult(Array.Empty<CatalogBook>());
+            (await running).Should().BeTrue();
+            (await service.NewReleasesAsync(Ct)).Scanning.Should().BeFalse();
         }
 
         [Fact]
         public async Task NewReleases_EmptyLibrary_ReportsZeroAuthors_AsksNothing()
         {
             _library.Snapshot().Returns(AudiobookSnapshot.Empty);
+            var service = Service();
 
-            var result = await Service().NewReleasesAsync(Ct);
+            await service.RefreshNewReleasesAsync(null, Ct);
+            var result = await service.NewReleasesAsync(Ct);
 
             result.Authors.Should().Be(0);
+            result.Complete.Should().BeTrue();
             result.Books.Should().BeEmpty();
             await _catalog.DidNotReceive().ByAuthorAsync(Arg.Any<string>(), Ct);
         }
