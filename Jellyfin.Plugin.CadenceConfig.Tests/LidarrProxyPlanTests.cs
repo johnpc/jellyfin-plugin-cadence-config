@@ -33,7 +33,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
 
         [Theory]
         [InlineData("DELETE", "artist")]
-        [InlineData("POST", "command")]
+        [InlineData("GET", "command")]
         [InlineData("GET", "config")]
         public void Create_Refuses403WhenNotAllowlisted(string method, string sub)
         {
