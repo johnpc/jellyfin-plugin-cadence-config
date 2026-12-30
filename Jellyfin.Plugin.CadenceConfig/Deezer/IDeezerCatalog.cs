@@ -48,6 +48,12 @@ namespace Jellyfin.Plugin.CadenceConfig.Deezer
         /// <returns>The albums, newest first as Deezer orders them.</returns>
         Task<IReadOnlyList<DeezerCatalogAlbum>> ArtistAlbumsAsync(long artistId, CancellationToken cancellationToken);
 
+        /// <summary>One public playlist's shelf fields by id; null when Deezer has no such public playlist.</summary>
+        /// <param name="id">Deezer's playlist id.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The playlist, or null.</returns>
+        Task<DeezerCatalogPlaylist?> PlaylistAsync(long id, CancellationToken cancellationToken);
+
         /// <summary>Every track of a public playlist.</summary>
         /// <param name="deezerId">The playlist id.</param>
         /// <param name="cancellationToken">The cancellation token.</param>

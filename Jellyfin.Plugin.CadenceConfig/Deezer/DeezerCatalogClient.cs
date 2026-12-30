@@ -38,6 +38,19 @@ namespace Jellyfin.Plugin.CadenceConfig.Deezer
             ListAsync<DeezerCatalogPlaylist>($"{ApiRoot}/search/playlist?q={Uri.EscapeDataString(query)}&limit=25", cancellationToken);
 
         /// <inheritdoc />
+        public async Task<DeezerCatalogPlaylist?> PlaylistAsync(long id, CancellationToken cancellationToken)
+        {
+            var playlist = await GetAsync<DeezerCatalogPlaylist>($"{ApiRoot}/playlist/{id}", cancellationToken).ConfigureAwait(false);
+            if (playlist?.Error != null)
+            {
+                _logger.LogWarning("Deezer playlist {Id} unavailable: {Msg}", id, playlist.Error.Message);
+                return null;
+            }
+
+            return playlist is { Id: > 0 } ? playlist : null;
+        }
+
+        /// <inheritdoc />
         public Task<IReadOnlyList<DeezerCatalogPlaylist>> ChartPlaylistsAsync(CancellationToken cancellationToken) =>
             ListAsync<DeezerCatalogPlaylist>($"{ApiRoot}/chart/0/playlists?limit=10", cancellationToken);
 

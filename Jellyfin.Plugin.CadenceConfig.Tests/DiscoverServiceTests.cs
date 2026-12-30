@@ -44,6 +44,41 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         private DiscoverService Service() => new(_deezer, _lidarr, _library, () => _clock, _metrics);
 
         [Fact]
+
+        public async Task Playlist_ById_MapsTheCard_MarksFollowing_NullsBadOrUnknownIds()
+
+        {
+
+            _deezer.PlaylistAsync(1282495565, Ct).Returns(new DeezerCatalogPlaylist { Id = 1282495565, Title = "Radar Weekly", NbTracks = 85 });
+
+            _deezer.PlaylistAsync(42, Ct).Returns((DeezerCatalogPlaylist?)null);
+
+            _library.FollowedPlaylistId(Caller, "1282495565").Returns("abcdefabcdefabcdefabcdefabcdefab");
+
+
+            var card = await Service().PlaylistAsync(Caller, "1282495565", Ct);
+
+            card!.Title.Should().Be("Radar Weekly");
+
+            card.TrackCount.Should().Be(85);
+
+            card.Following.Should().BeTrue();
+
+            card.JellyfinPlaylistId.Should().Be("abcdefabcdefabcdefabcdefabcdefab");
+
+
+            (await Service().PlaylistAsync(Caller, "42", Ct)).Should().BeNull();
+
+            (await Service().PlaylistAsync(Caller, "not-a-number", Ct)).Should().BeNull();
+
+            (await Service().PlaylistAsync(Caller, "-1", Ct)).Should().BeNull();
+
+            await _deezer.DidNotReceive().PlaylistAsync(-1, Ct);
+
+        }
+
+
+        [Fact]
         public async Task Playlists_NoQuery_MergesChartAndEditorial_MarksFollowed()
         {
             _deezer.ChartPlaylistsAsync(Ct).Returns(new[] { new DeezerCatalogPlaylist { Id = 1, Title = "Top" }, new DeezerCatalogPlaylist { Id = 2, Title = "Hits" } });

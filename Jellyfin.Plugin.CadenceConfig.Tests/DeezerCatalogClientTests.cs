@@ -67,6 +67,24 @@ namespace Jellyfin.Plugin.CadenceConfig.Tests
         }
 
         [Fact]
+        public async Task Playlist_ById_ReadsTheShelfFields_AndNullsAnErrorEnvelope()
+        {
+            var (client, _) = ClientFor(new Dictionary<string, string>
+            {
+                ["https://api.deezer.com/playlist/1282495565"] =
+                    "{\"id\":1282495565,\"title\":\"Radar Weekly\",\"picture_medium\":\"https://p/250.jpg\",\"nb_tracks\":85,\"user\":{\"name\":\"Deezer Editors\"},\"tracks\":{\"data\":[]}}",
+                ["https://api.deezer.com/playlist/42"] = "{\"error\":{\"type\":\"DataException\",\"message\":\"no data\",\"code\":800}}",
+            });
+
+            var found = await client.PlaylistAsync(1282495565, CancellationToken.None);
+            found!.Title.Should().Be("Radar Weekly");
+            found.NbTracks.Should().Be(85);
+            found.User!.Name.Should().Be("Deezer Editors");
+            (await client.PlaylistAsync(42, CancellationToken.None)).Should().BeNull();
+            (await client.PlaylistAsync(7, CancellationToken.None)).Should().BeNull("unknown url → request fails → null");
+        }
+
+        [Fact]
         public async Task ChartPlaylists_AndEditorial_HitTheirEndpoints()
         {
             var (client, _) = ClientFor(new Dictionary<string, string>

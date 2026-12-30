@@ -51,6 +51,25 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
             return await _discover.PlaylistsAsync(caller.Value, q, cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>One Deezer playlist's card by id, for a cold deep link to its Discover page.</summary>
+        /// <param name="deezerId">Deezer's playlist id.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The card, or 404 when Deezer has no such public playlist.</returns>
+        [HttpGet("Playlists/{deezerId}")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<DiscoverPlaylist>> Playlist([FromRoute] string deezerId, CancellationToken cancellationToken)
+        {
+            var caller = await CallerAsync().ConfigureAwait(false);
+            if (caller == null)
+            {
+                return Forbid();
+            }
+
+            var playlist = await _discover.PlaylistAsync(caller.Value, deezerId, cancellationToken).ConfigureAwait(false);
+            return playlist == null ? NotFound() : playlist;
+        }
+
         /// <summary>How much of a Deezer playlist Cadence has, track by track.</summary>
         /// <param name="deezerId">Deezer's playlist id.</param>
         /// <param name="cancellationToken">The cancellation token.</param>

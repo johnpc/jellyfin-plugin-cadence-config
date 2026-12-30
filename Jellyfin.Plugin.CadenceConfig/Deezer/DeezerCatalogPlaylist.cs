@@ -12,6 +12,10 @@ namespace Jellyfin.Plugin.CadenceConfig.Deezer
         [JsonPropertyName("id")]
         public long Id { get; set; }
 
+        /// <summary>Gets or sets Deezer's error envelope when the id names no public playlist.</summary>
+        [JsonPropertyName("error")]
+        public DeezerError? Error { get; set; }
+
         /// <summary>Gets or sets the playlist title.</summary>
         [JsonPropertyName("title")]
         public string? Title { get; set; }
