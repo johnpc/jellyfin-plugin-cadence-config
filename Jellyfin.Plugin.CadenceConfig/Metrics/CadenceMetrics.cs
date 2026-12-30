@@ -66,6 +66,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Metrics
         /// <summary>Gauge: stored shelf requests still waiting for their book (all users).</summary>
         public const string ShelfRequestsPending = "cadence_shelf_requests_pending";
 
+        /// <summary>Gauge: items in the last built "From the community" books feed (at most 20).</summary>
+        public const string BookCommunityItems = "cadence_book_community_items";
+
         /// <summary>Counter of playlist covers generated.</summary>
         public const string PlaylistCoversGenerated = "cadence_playlist_covers_generated_total";
 
@@ -97,6 +100,7 @@ namespace Jellyfin.Plugin.CadenceConfig.Metrics
             MetricDescriptor.Gauge(RatingsTotal, "Stored per-user book ratings."),
             MetricDescriptor.Gauge(ShelfTotal, "Stored per-user bookshelf entries."),
             MetricDescriptor.Gauge(ShelfRequestsPending, "Stored shelf requests still waiting for their book to reach Cadence."),
+            MetricDescriptor.Gauge(BookCommunityItems, "Items in the last built From-the-community books feed."),
             MetricDescriptor.Counter(PlaylistCoversGenerated, "Playlist covers generated."),
             MetricDescriptor.Counter(ClientEvents, "Cadence client events reported through /Cadence/Rum, by event.", "event"),
         };
