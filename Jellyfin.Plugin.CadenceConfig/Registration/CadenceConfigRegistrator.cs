@@ -4,6 +4,7 @@ using System.Net.Http;
 using Jellyfin.Plugin.CadenceConfig.AppleMusic;
 using Jellyfin.Plugin.CadenceConfig.Bookmarks;
 using Jellyfin.Plugin.CadenceConfig.BooksDiscover;
+using Jellyfin.Plugin.CadenceConfig.Community;
 using Jellyfin.Plugin.CadenceConfig.Covers;
 using Jellyfin.Plugin.CadenceConfig.Deezer;
 using Jellyfin.Plugin.CadenceConfig.Discover;
@@ -150,6 +151,17 @@ namespace Jellyfin.Plugin.CadenceConfig.Registration
             serviceCollection.AddSingleton(sp => new ShelfRequestService(
                 sp.GetRequiredService<IShelfRequestRepository>(),
                 sp.GetRequiredService<BookShelfService>(),
+                () => DateTimeOffset.UtcNow,
+                metrics));
+
+            // From the community: every enabled user's play state over the audiobook library (Jellyfin hides
+            // other users' state from clients, so the plugin aggregates it) plus the rating and shelf stores,
+            // built into one feed kept 5 minutes; Mine is stamped per caller on read.
+            serviceCollection.AddSingleton<IReaderStates, JellyfinReaderStates>();
+            serviceCollection.AddSingleton(sp => new CommunityService(
+                sp.GetRequiredService<IReaderStates>(),
+                sp.GetRequiredService<IBookRatingRepository>(),
+                sp.GetRequiredService<IBookShelfRepository>(),
                 () => DateTimeOffset.UtcNow,
                 metrics));
 

@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.CadenceConfig.BooksDiscover;
+using Jellyfin.Plugin.CadenceConfig.Community;
 using Jellyfin.Plugin.CadenceConfig.Shelf;
 using MediaBrowser.Controller.Net;
 using Microsoft.AspNetCore.Authorization;
@@ -17,8 +18,9 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
     /// already on Cadence, anything they search for — each marked with whether Cadence already has it; and,
     /// with BookGrab configured, its status, the editions to pick from and the grab itself — a queued grab is
     /// also remembered as the caller's shelf request (<see cref="ShelfRequestService"/>), so the book lands on
-    /// their bookshelf when it arrives. Caller-scoped from the verified token (no userId parameter). Thin
-    /// plumbing over <see cref="BooksDiscoverService"/>; a catalog failure yields empty sections, never 5xx.
+    /// their bookshelf when it arrives; and what this server's other readers are up to (<see cref="CommunityService"/>).
+    /// Caller-scoped from the verified token (no userId parameter). Thin plumbing over
+    /// <see cref="BooksDiscoverService"/>; a catalog failure yields empty sections, never 5xx.
     /// </summary>
     [ApiController]
     [Authorize]
@@ -28,17 +30,39 @@ namespace Jellyfin.Plugin.CadenceConfig.Api
     {
         private readonly BooksDiscoverService _books;
         private readonly ShelfRequestService _requests;
+        private readonly CommunityService _community;
         private readonly IAuthorizationContext _authContext;
 
         /// <summary>Initializes a new instance of the <see cref="BooksDiscoverController"/> class.</summary>
         /// <param name="books">The Discover books service.</param>
         /// <param name="requests">Remembers who asked for what, so the book reaches their shelf.</param>
+        /// <param name="community">What this server's readers finished, are reading, rated and shelved.</param>
         /// <param name="authContext">Resolves the caller from the request's token.</param>
-        public BooksDiscoverController(BooksDiscoverService books, ShelfRequestService requests, IAuthorizationContext authContext)
+        public BooksDiscoverController(BooksDiscoverService books, ShelfRequestService requests, CommunityService community, IAuthorizationContext authContext)
         {
             _books = books;
             _requests = requests;
+            _community = community;
             _authContext = authContext;
+        }
+
+        /// <summary>
+        /// What readers on this server are up to: books finished, being read, rated and shelved — newest
+        /// first, at most 20, each marked <c>Mine</c> when the caller is behind it. Usernames are those of this
+        /// server's own users and go only to its signed-in users.
+        /// </summary>
+        /// <returns>The items.</returns>
+        [HttpGet("Community")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<ActionResult<CommunityResult>> Community()
+        {
+            var caller = await CallerAsync().ConfigureAwait(false);
+            if (caller == null)
+            {
+                return Forbid();
+            }
+
+            return _community.ForCaller(caller.Value);
         }
 
         /// <summary>The books trending now, each marked with where it stands on Cadence.</summary>

@@ -265,18 +265,24 @@ DiscoverBook { Source: "Hardcover"|"OpenLibrary", Key, Title, Author, Cover, Yea
 | `GET /Cadence/Books/Discover/Status` | `{ State: Ready · Unreachable · NotConfigured · SessionProblem · TransmissionProblem, Message, Hint }` — BookGrab's `/api/status` (5 s timeout) in words: no URL → NotConfigured; no answer → Unreachable; no MyAnonamouse token or a failed keepalive → SessionProblem (with BookGrab's own message and hint); no Transmission → TransmissionProblem. Never 5xx |
 | `GET /Cadence/Books/Discover/Editions?title=&author=` | `{ Editions: [{ Id, Title, Author, Narrator, Format, Length, Size, Seeders, TorrentLink }], Error }` — BookGrab `GET /api/search?category=audiobook&lang=en&sort=seeds`, m4b first then most seeded. Any BookGrab failure → 200 with `Editions: []` and `Error` as one sentence naming the cause (`MAM_AUTH` → "BookGrab's MyAnonamouse session isn't valid — <hint>", `MAM_NOT_CONFIGURED` → "BookGrab has no MyAnonamouse token", `MAM_UPSTREAM` → "MyAnonamouse didn't answer", else "BookGrab isn't reachable right now"), BookGrab's own words after an em dash. 400 for a blank title; 404 without a BookGrab URL |
 | `POST /Cadence/Books/Discover/Grab` | Body `{ TorrentLink, Title, Author }` → BookGrab `POST /api/grab { torrentUrl, category: "audiobook" }`. Only on BookGrab's `success: true` is the book recorded as being added → `{ Duplicate, Message }`. Any failure → 502 `{ Error: <same sentence>, Code: <BookGrab code or UNREACHABLE>, Hint }` and nothing is recorded. 404 without a BookGrab URL |
-| `GET /Cadence/Config` | …plus `BookDiscover: true` (always — Open Library needs nothing) and `BookGrab: <bool>` (a BookGrab URL is set; the client hides Add to Cadence otherwise) |
+| `GET /Cadence/Books/Discover/Community` | `{ Items: [{ Kind: Finished · Reading · Rated · Shelved, ItemId, Title, Author, Readers, UserName, Rating, At, Mine }] }` — **From the community**: what this server's readers are up to, newest first, ≤ 20. Every enabled user's play state over the AudioBook library, grouped into books the way the client groups them (parts sharing a normalized album tag; a loose file alone; the id is the first part): *Finished* = every part played, *Reading* = started but not finished — one item per book with `Readers` = distinct users, `At` = the latest last-played date; *Rated* = one per (user, book) from the rating store (`UserName`, `Rating`, `At` = when rated); *Shelved* = one per (user, book) from the shelf store (`At` = when added), skipped when that user has started the book. `Mine` = the caller is that user or among those readers. Built process-wide every 5 min, `Mine` stamped per caller |
+| `GET /Cadence/Config` | …plus `BookDiscover: true` (always — Open Library needs nothing), `BookCommunity: true` (always) and `BookGrab: <bool>` (a BookGrab URL is set; the client hides Add to Cadence otherwise) |
 
 BookGrab has no auth of its own (it is LAN-only), so its URL is a server-side setting that never
 reaches a client; every call is proxied. The Hardcover token likewise only ever travels from this
 server to api.hardcover.app.
 
+Privacy of the community feed: Jellyfin itself hides other users' play state, so the plugin aggregates
+it — the usernames shown are those of this server's own users and are shown only to signed-in users of
+the same server (disabled accounts are left out); nothing leaves the server.
+
 The decisions are pure and tested — `CatalogKey`, `HardcoverQueries`, `HardcoverBookParser`,
 `HardcoverJson`, `OpenLibraryWorkParser`, `BookCatalogChain`, `AudiobookSnapshot`, `RecentGrabs`,
 `BookAvailabilityRule`, `DiscoverBookMapper`, `BookReleaseWindow`, `BookGrabUpstream`,
-`BookGrabHealth`, `BookGrabErrorText`, `BookEditionMapper`, `BooksDiscoverService` — over the tested
-HTTP clients `HardcoverCatalog`, `OpenLibraryCatalog` and `BookGrabClient`; `JellyfinAudiobookLibrary`
-and `BooksDiscoverController` are thin plumbing.
+`BookGrabHealth`, `BookGrabErrorText`, `BookEditionMapper`, `BooksDiscoverService`, `BookGrouping`,
+`ReaderProgress`, `CommunityFeed`, `CommunityService` — over the tested HTTP clients `HardcoverCatalog`,
+`OpenLibraryCatalog` and `BookGrabClient`; `JellyfinAudiobookLibrary`, `JellyfinReaderStates` and
+`BooksDiscoverController` are thin plumbing.
 
 ## Storyteller: Whispersync position sync + read-along
 
@@ -485,6 +491,7 @@ names, histograms use buckets `0.05 0.1 0.25 0.5 1 2.5 5 10 30` seconds:
 | `cadence_ratings_total` | gauge | — |
 | `cadence_shelf_total` | gauge | — |
 | `cadence_shelf_requests_pending` | gauge | — |
+| `cadence_book_community_items` | gauge | — |
 | `cadence_playlist_covers_generated_total` | counter | — |
 | `cadence_client_events_total` | counter | `event` (allowlist above) |
 

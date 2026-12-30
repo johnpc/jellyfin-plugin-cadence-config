@@ -107,6 +107,14 @@ namespace Jellyfin.Plugin.CadenceConfig.Config
         public bool BookShelf => true;
 
         /// <summary>
+        /// Gets a value indicating whether the "From the community" books feed
+        /// (<c>GET /Cadence/Books/Discover/Community</c>) is available. ALWAYS true for the same reason as
+        /// <see cref="BookShelf"/>: it is built from this server's own play state, ratings and shelves and
+        /// needs no configuration. Clients without this flag show no community shelf on Discover.
+        /// </summary>
+        public bool BookCommunity => true;
+
+        /// <summary>
         /// Gets a value indicating whether the Discover endpoints (<c>/Cadence/Discover/*</c>) are
         /// available. ALWAYS true: they read Deezer's public catalog, which needs no key. The client
         /// still gates Follow on <see cref="DeezerImport"/> and Add to Cadence on <see cref="LidarrProxy"/>.
