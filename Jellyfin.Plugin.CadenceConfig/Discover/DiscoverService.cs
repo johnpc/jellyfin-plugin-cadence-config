@@ -43,6 +43,24 @@ namespace Jellyfin.Plugin.CadenceConfig.Discover
             _newReleases = new CallerCache<NewReleasesResult>(NewReleasesTtl, now);
         }
 
+        /// <summary>One Deezer playlist's card by id — for a cold deep link to its Discover page. Null when Deezer has no such public playlist or the id is malformed.</summary>
+        /// <param name="caller">The caller.</param>
+        /// <param name="deezerId">Deezer's playlist id as the client sent it.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The card, or null.</returns>
+        public async Task<DiscoverPlaylist?> PlaylistAsync(Guid caller, string? deezerId, CancellationToken cancellationToken)
+        {
+            if (!long.TryParse(deezerId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id))
+            {
+                return null;
+            }
+
+            var playlist = await _deezer.PlaylistAsync(id, cancellationToken).ConfigureAwait(false);
+            return playlist == null
+                ? null
+                : DiscoverPlaylistMapper.Map(playlist, _library.FollowedPlaylistId(caller, id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
         /// <summary>The playlist shelf (no query) or search hits (query), marked with what the caller follows.</summary>
         /// <param name="caller">The caller.</param>
         /// <param name="query">The search text, or blank for the shelf.</param>
